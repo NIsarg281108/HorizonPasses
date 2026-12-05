@@ -1,38 +1,68 @@
+import { createPortal } from "react-dom";
+import { Link } from "react-router";
 import { useWishlist } from "../../Context/WishlistContext";
 import { useReviews } from "../../Context/ReviewContext";
-import { Link } from "react-router";
+import { getEventImages, handleImageError } from "../../Data/eventImages";
+import { useModalBehavior } from "../../Utils/useModalBehavior";
 
 function EventComparison({ events, onClose }) {
   const { toggleWishlist, wishlist } = useWishlist();
   const { getAverageRating } = useReviews();
 
-  if (events.length === 0) {
+  const safeEvents = Array.isArray(events) ? events : [];
+  useModalBehavior(onClose, { disabled: safeEvents.length === 0 });
+
+  if (safeEvents.length === 0) {
     return null;
   }
 
-  const formatPrice = (price, category) => {
-    return category === "Resorts & Hotels" ? `$${price}/night` : `$${price}`;
+  const formatPrice = (price, category) =>
+    category === "Resorts & Hotels" ? `$${price}/night` : `$${price}`;
+
+  const renderStars = (eventId) => {
+    const raw = Number(getAverageRating(eventId)) || 0;
+    const clamped = Math.max(0, Math.min(5, raw));
+    const filled = Math.round(clamped);
+    return {
+      stars: "★".repeat(filled) + "☆".repeat(5 - filled),
+      score: clamped.toFixed(1),
+    };
   };
 
-  return (
-    <div className="comparison-overlay" onClick={onClose}>
+  return createPortal(
+    <div
+      className="comparison-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="hp-compare-modal-title"
+      onClick={onClose}
+    >
       <div className="comparison-modal" onClick={(e) => e.stopPropagation()}>
         <div className="comparison-header">
-          <h3>📊 Compare Events</h3>
-          <button className="close-btn" onClick={onClose}>
+          <h3 id="hp-compare-modal-title">📊 Compare Events</h3>
+          <button
+            type="button"
+            className="close-btn"
+            onClick={onClose}
+            aria-label="Close comparison dialog"
+          >
             ×
           </button>
         </div>
 
-        <div className="comparison-table">
+        <div
+          className="comparison-table"
+          style={{ "--compare-cols": safeEvents.length }}
+        >
           <div className="comparison-row header">
             <div className="comparison-label">Feature</div>
-            {events.map((event) => (
+            {safeEvents.map((event) => (
               <div key={event.id} className="comparison-value">
                 <img
-                  src={event.imageUrl}
+                  src={getEventImages(event).main}
                   alt={event.title}
                   className="event-thumb"
+                  onError={handleImageError}
                 />
                 <span className="event-title-compare">{event.title}</span>
               </div>
@@ -41,7 +71,7 @@ function EventComparison({ events, onClose }) {
 
           <div className="comparison-row">
             <div className="comparison-label">Category</div>
-            {events.map((event) => (
+            {safeEvents.map((event) => (
               <div key={event.id} className="comparison-value">
                 <span className="category-badge-small">{event.category}</span>
               </div>
@@ -50,7 +80,7 @@ function EventComparison({ events, onClose }) {
 
           <div className="comparison-row">
             <div className="comparison-label">Price</div>
-            {events.map((event) => (
+            {safeEvents.map((event) => (
               <div key={event.id} className="comparison-value">
                 <strong>{formatPrice(event.price, event.category)}</strong>
               </div>
@@ -59,24 +89,22 @@ function EventComparison({ events, onClose }) {
 
           <div className="comparison-row">
             <div className="comparison-label">Rating</div>
-            {events.map((event) => (
-              <div key={event.id} className="comparison-value">
-                <div className="rating-compare">
-                  <span className="stars">
-                    {"★".repeat(Math.round(getAverageRating(event.id)))}
-                    {"☆".repeat(5 - Math.round(getAverageRating(event.id)))}
-                  </span>
-                  <span className="rating-score">
-                    ({getAverageRating(event.id).toFixed(1)})
-                  </span>
+            {safeEvents.map((event) => {
+              const { stars, score } = renderStars(event.id);
+              return (
+                <div key={event.id} className="comparison-value">
+                  <div className="rating-compare">
+                    <span className="stars">{stars}</span>
+                    <span className="rating-score">({score})</span>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           <div className="comparison-row">
             <div className="comparison-label">Venue</div>
-            {events.map((event) => (
+            {safeEvents.map((event) => (
               <div key={event.id} className="comparison-value">
                 {event.venue}
               </div>
@@ -85,7 +113,7 @@ function EventComparison({ events, onClose }) {
 
           <div className="comparison-row">
             <div className="comparison-label">Date</div>
-            {events.map((event) => (
+            {safeEvents.map((event) => (
               <div key={event.id} className="comparison-value">
                 {event.date}
               </div>
@@ -94,16 +122,16 @@ function EventComparison({ events, onClose }) {
 
           <div className="comparison-row">
             <div className="comparison-label">Time</div>
-            {events.map((event) => (
+            {safeEvents.map((event) => (
               <div key={event.id} className="comparison-value">
-                {event.time}
+                {event.time || "—"}
               </div>
             ))}
           </div>
 
           <div className="comparison-row">
             <div className="comparison-label">Availability</div>
-            {events.map((event) => (
+            {safeEvents.map((event) => (
               <div key={event.id} className="comparison-value">
                 <span
                   className={`availability-badge ${event.availableTickets < 10 ? "low" : "good"}`}
@@ -116,9 +144,9 @@ function EventComparison({ events, onClose }) {
 
           <div className="comparison-row">
             <div className="comparison-label">Facilities</div>
-            {events.map((event) => (
+            {safeEvents.map((event) => (
               <div key={event.id} className="comparison-value">
-                {event.facilities ? (
+                {Array.isArray(event.facilities) && event.facilities.length > 0 ? (
                   <div className="facilities-compare">
                     {event.facilities.slice(0, 3).map((facility, idx) => (
                       <span key={idx} className="facility-tag-small">
@@ -140,10 +168,11 @@ function EventComparison({ events, onClose }) {
 
           <div className="comparison-row actions">
             <div className="comparison-label">Actions</div>
-            {events.map((event) => (
+            {safeEvents.map((event) => (
               <div key={event.id} className="comparison-value">
                 <div className="action-buttons">
                   <button
+                    type="button"
                     className="btn btn-compare-wishlist"
                     onClick={() => toggleWishlist(event.id)}
                   >
@@ -168,7 +197,8 @@ function EventComparison({ events, onClose }) {
           </p>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

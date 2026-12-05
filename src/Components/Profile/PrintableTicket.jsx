@@ -1,9 +1,9 @@
-import { useEffect, useMemo } from "react";
+import { useMemo } from "react";
 import { createPortal } from "react-dom";
+import { useModalBehavior } from "../../Utils/useModalBehavior";
 
 const TICKETS_PER_SHEET = 8; // 2 across × 4 down on A4
 
-// Turns a booking code into a repeatable pattern of bar widths
 function barcodePattern(code) {
   const source = String(code || "0000000000");
   const widths = [];
@@ -17,7 +17,6 @@ function barcodePattern(code) {
   return widths;
 }
 
-// Split a list into chunks, e.g. 10 items → [8 items, 2 items]
 function chunk(list, size) {
   const pages = [];
   for (let i = 0; i < list.length; i += size) {
@@ -26,7 +25,6 @@ function chunk(list, size) {
   return pages;
 }
 
-// One ticket, used in both the on-screen preview and the print sheet
 function Ticket({ booking, seat, code, bars, pricePerTicket }) {
   return (
     <div className="tk-slot">
@@ -47,7 +45,7 @@ function Ticket({ booking, seat, code, bars, pricePerTicket }) {
             </div>
             <div>
               <span>Time</span>
-              <strong>{booking.time}</strong>
+              <strong>{booking.time || "—"}</strong>
             </div>
             <div>
               <span>Seat</span>
@@ -78,35 +76,38 @@ function Ticket({ booking, seat, code, bars, pricePerTicket }) {
 }
 
 function PrintableTicket({ booking, onClose }) {
-  const total = Math.max(1, Number(booking.quantity) || 1);
-  const pricePerTicket = (Number(booking.totalPrice) || 0) / total;
-  const bars = useMemo(() => barcodePattern(booking.barcode), [booking.barcode]);
+  useModalBehavior(onClose, { disabled: !booking });
 
-  // One entry per attendee: seat and code are unique to each person
+  const total = Math.max(1, Number(booking?.quantity) || 1);
+  const pricePerTicket = (Number(booking?.totalPrice) || 0) / total;
+  const bars = useMemo(
+    () => barcodePattern(booking?.barcode),
+    [booking?.barcode],
+  );
+
   const tickets = useMemo(() => {
+    if (!booking) return [];
     const seats = booking.seats || [];
     const base = booking.barcode || "0000000000";
     return Array.from({ length: total }, (_, i) => ({
       seat: seats[i] || null,
       code: `${base}-${String(i + 1).padStart(2, "0")}`,
     }));
-  }, [booking.barcode, booking.seats, total]);
+  }, [booking, total]);
 
-  // Each A4 sheet holds up to 8 tickets
   const sheets = useMemo(() => chunk(tickets, TICKETS_PER_SHEET), [tickets]);
 
-  // Stop the page behind from scrolling while the ticket is open
-  useEffect(() => {
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = previous;
-    };
-  }, []);
+  if (!booking) return null;
 
   return createPortal(
     <>
-      <div className="tk-overlay" onClick={onClose}>
+      <div
+        className="tk-overlay"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Printable tickets"
+        onClick={onClose}
+      >
         <div className="tk-modal" onClick={(e) => e.stopPropagation()}>
           <div className="tk-actions">
             <button
@@ -126,10 +127,10 @@ function PrintableTicket({ booking, onClose }) {
           </div>
 
           <p className="tk-hint">
-            {total} ticket{total === 1 ? "" : "s"} on {sheets.length} A4
-            sheet{sheets.length === 1 ? "" : "s"}, {TICKETS_PER_SHEET} per
-            sheet. In the print dialog set Scale to 100%, Margins to None, and
-            untick Headers and footers.
+            {total} ticket{total === 1 ? "" : "s"} on {sheets.length} A4 sheet
+            {sheets.length === 1 ? "" : "s"}, {TICKETS_PER_SHEET} per sheet. In
+            the print dialog set Scale to 100%, Margins to None, and untick
+            Headers and footers.
           </p>
 
           <div className="tk-preview">
@@ -147,7 +148,6 @@ function PrintableTicket({ booking, onClose }) {
         </div>
       </div>
 
-      {/* Hidden on screen; one .tk-sheet per A4 page when printing */}
       <div className="tk-print-root">
         {sheets.map((sheet, sheetIndex) => (
           <div className="tk-sheet" key={`sheet-${sheetIndex}`}>

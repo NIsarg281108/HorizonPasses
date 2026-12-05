@@ -1,4 +1,5 @@
-import { useState, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   AlertCircle,
   CreditCard,
@@ -11,7 +12,9 @@ import {
 } from "lucide-react";
 import { useBookings } from "../../Context/BookingContext";
 import { useEvents } from "../../Context/EventContext";
+import { useToast } from "../../Context/ToastContext";
 import { getMenuForBooking } from "../../Data/mockFoodMenu";
+import { useModalBehavior } from "../../Utils/useModalBehavior";
 
 const MERCHANT_UPI_ID = "9987645607@fam";
 const MERCHANT_NAME = "Horizon Pass Food Order";
@@ -19,6 +22,24 @@ const MERCHANT_NAME = "Horizon Pass Food Order";
 function FoodOrderModal({ bookingId, booking: bookingProp, onClose }) {
   const { state: bookingState, dispatch } = useBookings();
   const { state: eventState } = useEvents();
+  const { showToast } = useToast();
+
+  const [selectedItems, setSelectedItems] = useState([]);
+  const [paymentMethod, setPaymentMethod] = useState("credit");
+  const [isPaying, setIsPaying] = useState(false);
+  const [cardNumber, setCardNumber] = useState("");
+  const [expiry, setExpiry] = useState("");
+  const [cvv, setCvv] = useState("");
+  const [errors, setErrors] = useState({});
+  const payTimerRef = useRef(null);
+
+  useModalBehavior(onClose, { disabled: isPaying });
+
+  useEffect(() => {
+    return () => {
+      if (payTimerRef.current) clearTimeout(payTimerRef.current);
+    };
+  }, []);
 
   const booking = useMemo(() => {
     const found =
@@ -36,31 +57,26 @@ function FoodOrderModal({ bookingId, booking: bookingProp, onClose }) {
 
   const menu = useMemo(() => getMenuForBooking(booking), [booking]);
 
-  const [selectedItems, setSelectedItems] = useState([]);
-  const [paymentMethod, setPaymentMethod] = useState("credit");
-  const [isPaying, setIsPaying] = useState(false);
+  const selectedById = useMemo(
+    () => new Map(selectedItems.map((i) => [i.id, i])),
+    [selectedItems],
+  );
 
-  const [cardNumber, setCardNumber] = useState("");
-  const [expiry, setExpiry] = useState("");
-  const [cvv, setCvv] = useState("");
-  const [errors, setErrors] = useState({});
-
-  const total = selectedItems.reduce(
-    (sum, item) => sum + item.price * item.quantity,
-    0,
+  const total = useMemo(
+    () =>
+      selectedItems.reduce((sum, item) => sum + item.price * item.quantity, 0),
+    [selectedItems],
   );
 
   const upiQrUrl = useMemo(() => {
-    if (paymentMethod === "upi" && total > 0) {
-      const amount = total.toFixed(2);
-      const upiString = `upi://pay?pa=${MERCHANT_UPI_ID}&pn=${encodeURIComponent(
-        MERCHANT_NAME,
-      )}&am=${amount}&cu=INR`;
-      return `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(
-        upiString,
-      )}`;
-    }
-    return "";
+    if (paymentMethod !== "upi" || total <= 0) return "";
+    const amount = total.toFixed(2);
+    const upiString = `upi://pay?pa=${MERCHANT_UPI_ID}&pn=${encodeURIComponent(
+      MERCHANT_NAME,
+    )}&am=${amount}&cu=INR`;
+    return `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(
+      upiString,
+    )}`;
   }, [paymentMethod, total]);
 
   const toggleItem = (item) => {
@@ -114,9 +130,16 @@ function FoodOrderModal({ bookingId, booking: bookingProp, onClose }) {
     return newErrors;
   };
 
+  const handleSafeClose = () => {
+    if (isPaying) return;
+    onClose();
+  };
+
   const handlePlaceOrder = () => {
     if (selectedItems.length === 0) {
-      setErrors({ items: "Select at least one item from the menu to continue." });
+      setErrors({
+        items: "Select at least one item from the menu to continue.",
+      });
       return;
     }
 
@@ -133,21 +156,30 @@ function FoodOrderModal({ bookingId, booking: bookingProp, onClose }) {
     setErrors({});
     setIsPaying(true);
 
-    setTimeout(() => {
+    const itemsSnapshot = selectedItems;
+    const totalSnapshot = total;
+    const methodSnapshot = paymentMethod;
+
+    payTimerRef.current = setTimeout(() => {
+      payTimerRef.current = null;
       const foodOrder = {
-        items: selectedItems,
-        total,
+        items: itemsSnapshot,
+        total: totalSnapshot,
         orderDate: new Date().toISOString(),
         status: "paid",
-        paymentMethod,
+        paymentMethod: methodSnapshot,
       };
       dispatch({
         type: "ADD_FOOD_ORDER",
         payload: { bookingId, foodOrder },
       });
       setIsPaying(false);
+      showToast(
+        `Add-on order confirmed ($${totalSnapshot.toFixed(2)}).`,
+        "success",
+      );
       onClose();
-    }, 1000);
+    }, 800);
   };
 
   const handlePaymentMethodChange = (method) => {
@@ -155,13 +187,13 @@ function FoodOrderModal({ bookingId, booking: bookingProp, onClose }) {
     setErrors({});
   };
 
-  return (
+  return createPortal(
     <div
       className="hp-modal-backdrop"
       role="dialog"
       aria-modal="true"
       aria-labelledby="hp-food-modal-title"
-      onClick={onClose}
+      onClick={handleSafeClose}
     >
       <div className="hp-modal-sheet" onClick={(e) => e.stopPropagation()}>
         <div className="hp-modal-head">
@@ -179,7 +211,8 @@ function FoodOrderModal({ bookingId, booking: bookingProp, onClose }) {
           <button
             type="button"
             className="hp-icon-btn"
-            onClick={onClose}
+            onClick={handleSafeClose}
+            disabled={isPaying}
             aria-label="Close menu"
           >
             <X size={18} />
@@ -187,10 +220,9 @@ function FoodOrderModal({ bookingId, booking: bookingProp, onClose }) {
         </div>
 
         <div className="hp-modal-body">
-          {/* Category-tailored menu grid */}
           <div className="hp-food-grid">
             {menu.items.map((item) => {
-              const selectedItem = selectedItems.find((i) => i.id === item.id);
+              const selectedItem = selectedById.get(item.id);
               const isChecked = Boolean(selectedItem);
               return (
                 <div
@@ -267,7 +299,6 @@ function FoodOrderModal({ bookingId, booking: bookingProp, onClose }) {
             </div>
           )}
 
-          {/* Payment Method */}
           <div className="hp-food-payment">
             <h4 className="hp-subheading mb-2">Payment method</h4>
             <div className="hp-food-pay-tabs">
@@ -308,8 +339,8 @@ function FoodOrderModal({ bookingId, booking: bookingProp, onClose }) {
                       errors.cardNumber ? "is-invalid" : ""
                     }`}
                     placeholder="Card Number (16 digits)"
-                    value={cardNumber ?? ""}
-                    onChange={(e) => setCardNumber(e.target.value ?? "")}
+                    value={cardNumber}
+                    onChange={(e) => setCardNumber(e.target.value)}
                   />
                   {errors.cardNumber && (
                     <div className="invalid-feedback">{errors.cardNumber}</div>
@@ -322,8 +353,8 @@ function FoodOrderModal({ bookingId, booking: bookingProp, onClose }) {
                         errors.expiry ? "is-invalid" : ""
                       }`}
                       placeholder="MM/YY"
-                      value={expiry ?? ""}
-                      onChange={(e) => setExpiry(e.target.value ?? "")}
+                      value={expiry}
+                      onChange={(e) => setExpiry(e.target.value)}
                     />
                     {errors.expiry && (
                       <div className="invalid-feedback">{errors.expiry}</div>
@@ -337,8 +368,8 @@ function FoodOrderModal({ bookingId, booking: bookingProp, onClose }) {
                       }`}
                       placeholder="CVV"
                       maxLength="3"
-                      value={cvv ?? ""}
-                      onChange={(e) => setCvv(e.target.value ?? "")}
+                      value={cvv}
+                      onChange={(e) => setCvv(e.target.value)}
                     />
                     {errors.cvv && (
                       <div className="invalid-feedback">{errors.cvv}</div>
@@ -389,7 +420,8 @@ function FoodOrderModal({ bookingId, booking: bookingProp, onClose }) {
             <button
               type="button"
               className="btn btn-outline-secondary"
-              onClick={onClose}
+              onClick={handleSafeClose}
+              disabled={isPaying}
             >
               Cancel
             </button>
@@ -404,7 +436,8 @@ function FoodOrderModal({ bookingId, booking: bookingProp, onClose }) {
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

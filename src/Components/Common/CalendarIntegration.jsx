@@ -1,147 +1,157 @@
-import { useState } from 'react';
+import { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import { useToast } from "../../Context/ToastContext";
+import {
+  parseEventDateTime,
+  useModalBehavior,
+} from "../../Utils/useModalBehavior";
+
+const CALENDARS = [
+  { id: "google", name: "Google Calendar", icon: "📅", color: "#4285f4" },
+  { id: "outlook", name: "Outlook", icon: "📧", color: "#0078d4" },
+  { id: "yahoo", name: "Yahoo Calendar", icon: "📆", color: "#6001d2" },
+  { id: "ics", name: "Download ICS", icon: "📥", color: "#28a745" },
+];
+
+const REMINDER_OPTIONS = [
+  { value: "1hour", label: "1 hour before", ms: 60 * 60 * 1000 },
+  { value: "1day", label: "1 day before", ms: 24 * 60 * 60 * 1000 },
+  { value: "3days", label: "3 days before", ms: 3 * 24 * 60 * 60 * 1000 },
+  { value: "1week", label: "1 week before", ms: 7 * 24 * 60 * 60 * 1000 },
+];
+
+function formatCompactUtc(date) {
+  return date.toISOString().replace(/-|:|\.\d{3}/g, "");
+}
 
 function CalendarIntegration({ event, onClose }) {
-  const [selectedCalendar, setSelectedCalendar] = useState('google');
-  const [reminderTime, setReminderTime] = useState('1day');
+  const { showToast } = useToast();
+  const [selectedCalendar, setSelectedCalendar] = useState("google");
+  const [reminderTime, setReminderTime] = useState("1day");
 
-  const generateCalendarLinks = () => {
-    const startDate = new Date(event.date);
-    const [hours, minutes] = event.time.split(':');
-    startDate.setHours(parseInt(hours), parseInt(minutes), 0, 0);
-    
-    const endDate = new Date(startDate);
-    endDate.setHours(endDate.getHours() + 3); // Assume 3 hour event
+  useModalBehavior(onClose, { disabled: !event });
 
-    const formatDate = (date) => {
-      return date.toISOString().replace(/-|:|\.\d\d\d/g, '');
-    };
+  const { startDate, endDate, links } = useMemo(() => {
+    if (!event) return { startDate: null, endDate: null, links: {} };
+    const start = parseEventDateTime(event.date, event.time);
+    const end = new Date(start.getTime() + 3 * 60 * 60 * 1000);
 
-    const title = encodeURIComponent(event.title);
-    const details = encodeURIComponent(`${event.description}\n\nVenue: ${event.venue}\nCategory: ${event.category}`);
-    const location = encodeURIComponent(event.venue);
-    const dates = `${formatDate(startDate)}/${formatDate(endDate)}`;
+    const title = encodeURIComponent(event.title || "Horizon Pass Event");
+    const details = encodeURIComponent(
+      `${event.description || ""}\n\nVenue: ${event.venue || ""}\nCategory: ${event.category || ""}`,
+    );
+    const location = encodeURIComponent(event.venue || "");
+    const dates = `${formatCompactUtc(start)}/${formatCompactUtc(end)}`;
 
     return {
-      google: `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&dates=${dates}&details=${details}&location=${location}`,
-      outlook: `https://outlook.live.com/calendar/0/deeplink/compose?subject=${title}&startdt=${startDate.toISOString()}&enddt=${endDate.toISOString()}&location=${location}&body=${details}`,
-      yahoo: `https://calendar.yahoo.com/?v=60&view=d&type=20&title=${title}&st=${formatDate(startDate)}&et=${formatDate(endDate)}&desc=${details}&in_loc=${location}`,
-      ics: generateICS(startDate, endDate),
+      startDate: start,
+      endDate: end,
+      links: {
+        google: `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&dates=${dates}&details=${details}&location=${location}`,
+        outlook: `https://outlook.live.com/calendar/0/deeplink/compose?subject=${title}&startdt=${start.toISOString()}&enddt=${end.toISOString()}&location=${location}&body=${details}`,
+        yahoo: `https://calendar.yahoo.com/?v=60&view=d&type=20&title=${title}&st=${formatCompactUtc(start)}&et=${formatCompactUtc(end)}&desc=${details}&in_loc=${location}`,
+      },
     };
-  };
+  }, [event]);
 
-  const generateICS = (startDate, endDate) => {
-    const formatDate = (date) => {
-      return date.toISOString().replace(/-|:|\.\d\d\d/g, '');
-    };
+  if (!event) return null;
 
+  const handleDownloadIcs = () => {
     const icsContent = [
-      'BEGIN:VCALENDAR',
-      'VERSION:2.0',
-      'PRODID:-//Horizon Pass//Event Calendar//EN',
-      'BEGIN:VEVENT',
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//Horizon Pass//Event Calendar//EN",
+      "BEGIN:VEVENT",
       `UID:${Date.now()}@horizonpass.com`,
-      `DTSTAMP:${formatDate(new Date())}`,
-      `DTSTART:${formatDate(startDate)}`,
-      `DTEND:${formatDate(endDate)}`,
-      `SUMMARY:${event.title}`,
-      `DESCRIPTION:${event.description}\\n\\nVenue: ${event.venue}\\nCategory: ${event.category}`,
-      `LOCATION:${event.venue}`,
-      'END:VEVENT',
-      'END:VCALENDAR'
-    ].join('\r\n');
+      `DTSTAMP:${formatCompactUtc(new Date())}`,
+      `DTSTART:${formatCompactUtc(startDate)}`,
+      `DTEND:${formatCompactUtc(endDate)}`,
+      `SUMMARY:${event.title || "Event"}`,
+      `DESCRIPTION:${(event.description || "").replace(/\r?\n/g, "\\n")}\\n\\nVenue: ${event.venue || ""}\\nCategory: ${event.category || ""}`,
+      `LOCATION:${event.venue || ""}`,
+      "END:VEVENT",
+      "END:VCALENDAR",
+    ].join("\r\n");
 
-    const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
-    return URL.createObjectURL(blob);
-  };
-
-  const handleAddToCalendar = (calendarType) => {
-    const links = generateCalendarLinks();
-    const link = links[calendarType];
-
-    if (calendarType === 'ics') {
-      const a = document.createElement('a');
-      a.href = link;
-      a.download = `${event.title.replace(/\s+/g, '_')}.ics`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-    } else {
-      window.open(link, '_blank');
-    }
+    const blob = new Blob([icsContent], {
+      type: "text/calendar;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${(event.title || "event").replace(/\s+/g, "_")}.ics`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast("Calendar file (.ics) downloaded.", "success");
   };
 
   const handleSetReminder = () => {
-    // Calculate reminder time
-    const eventDate = new Date(event.date);
-    const [hours, minutes] = event.time.split(':');
-    eventDate.setHours(parseInt(hours), parseInt(minutes), 0, 0);
+    const selectedOption =
+      REMINDER_OPTIONS.find((o) => o.value === reminderTime) ||
+      REMINDER_OPTIONS[1];
+    const reminderDate = new Date(startDate.getTime() - selectedOption.ms);
 
-    let reminderDate;
-    switch (reminderTime) {
-      case '1hour':
-        reminderDate = new Date(eventDate.getTime() - 60 * 60 * 1000);
-        break;
-      case '1day':
-        reminderDate = new Date(eventDate.getTime() - 24 * 60 * 60 * 1000);
-        break;
-      case '3days':
-        reminderDate = new Date(eventDate.getTime() - 3 * 24 * 60 * 60 * 1000);
-        break;
-      case '1week':
-        reminderDate = new Date(eventDate.getTime() - 7 * 24 * 60 * 60 * 1000);
-        break;
-      default:
-        reminderDate = new Date(eventDate.getTime() - 24 * 60 * 60 * 1000);
+    try {
+      const existing = JSON.parse(
+        localStorage.getItem("horizon_reminders") || "[]",
+      );
+      const reminders = Array.isArray(existing) ? existing : [];
+      reminders.push({
+        eventId: event.id,
+        eventTitle: event.title,
+        eventDate: event.date,
+        eventTime: event.time,
+        reminderDate: reminderDate.toISOString(),
+        reminderTime,
+        created: new Date().toISOString(),
+      });
+      localStorage.setItem("horizon_reminders", JSON.stringify(reminders));
+    } catch {
+      // Ignore storage quota or sandbox restrictions
     }
 
-    // Store reminder in localStorage
-    const reminders = JSON.parse(localStorage.getItem('horizon_reminders') || '[]');
-    reminders.push({
-      eventId: event.id,
-      eventTitle: event.title,
-      eventDate: event.date,
-      eventTime: event.time,
-      reminderDate: reminderDate.toISOString(),
-      reminderTime: reminderTime,
-      created: new Date().toISOString(),
-    });
-    localStorage.setItem('horizon_reminders', JSON.stringify(reminders));
-
-    // Request browser notification permission
-    if ('Notification' in window && Notification.permission === 'default') {
-      Notification.requestPermission();
+    if ("Notification" in window && Notification.permission === "default") {
+      Notification.requestPermission().catch(() => {});
     }
 
-    alert(`Reminder set for ${reminderTime} before the event!`);
+    showToast(
+      `Reminder set for ${selectedOption.label} (${event.title}).`,
+      "success",
+    );
     onClose();
   };
 
-  const calendars = [
-    { id: 'google', name: 'Google Calendar', icon: '📅', color: '#4285f4' },
-    { id: 'outlook', name: 'Outlook', icon: '📧', color: '#0078d4' },
-    { id: 'yahoo', name: 'Yahoo Calendar', icon: '📆', color: '#6001d2' },
-    { id: 'ics', name: 'Download ICS', icon: '📥', color: '#28a745' },
-  ];
+  const activeCal =
+    CALENDARS.find((c) => c.id === selectedCalendar) || CALENDARS[0];
 
-  const reminderOptions = [
-    { value: '1hour', label: '1 hour before' },
-    { value: '1day', label: '1 day before' },
-    { value: '3days', label: '3 days before' },
-    { value: '1week', label: '1 week before' },
-  ];
-
-  return (
-    <div className="calendar-overlay" onClick={onClose}>
+  return createPortal(
+    <div
+      className="calendar-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="hp-calendar-modal-title"
+      onClick={onClose}
+    >
       <div className="calendar-modal" onClick={(e) => e.stopPropagation()}>
         <div className="calendar-header">
-          <h3>📅 Add to Calendar</h3>
-          <button className="close-btn" onClick={onClose}>×</button>
+          <h3 id="hp-calendar-modal-title">📅 Add to Calendar</h3>
+          <button
+            type="button"
+            className="close-btn"
+            onClick={onClose}
+            aria-label="Close calendar dialog"
+          >
+            ×
+          </button>
         </div>
 
         <div className="event-summary">
           <h4>{event.title}</h4>
           <p className="event-details">
-            📅 {event.date} at {event.time}<br />
+            📅 {event.date} {event.time ? `at ${event.time}` : ""}
+            <br />
             📍 {event.venue}
           </p>
         </div>
@@ -149,30 +159,45 @@ function CalendarIntegration({ event, onClose }) {
         <div className="calendar-section">
           <h4>Choose Calendar</h4>
           <div className="calendar-options">
-            {calendars.map((calendar) => (
+            {CALENDARS.map((calendar) => (
               <button
                 key={calendar.id}
-                className={`calendar-option ${selectedCalendar === calendar.id ? 'active' : ''}`}
+                type="button"
+                className={`calendar-option ${selectedCalendar === calendar.id ? "active" : ""}`}
                 onClick={() => setSelectedCalendar(calendar.id)}
-                style={{ '--calendar-color': calendar.color }}
+                style={{ "--calendar-color": calendar.color }}
               >
                 <span className="calendar-icon">{calendar.icon}</span>
                 <span className="calendar-name">{calendar.name}</span>
               </button>
             ))}
           </div>
-          <button
-            className="btn btn-add-calendar w-100"
-            onClick={() => handleAddToCalendar(selectedCalendar)}
-          >
-            Add to {calendars.find(c => c.id === selectedCalendar)?.name}
-          </button>
+
+          {selectedCalendar === "ics" ? (
+            <button
+              type="button"
+              className="btn btn-add-calendar w-100"
+              onClick={handleDownloadIcs}
+            >
+              Download {activeCal.name}
+            </button>
+          ) : (
+            <a
+              href={links[selectedCalendar]}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn-add-calendar w-100"
+              onClick={onClose}
+            >
+              Add to {activeCal.name}
+            </a>
+          )}
         </div>
 
         <div className="reminder-section">
           <h4>Set Reminder</h4>
           <div className="reminder-options">
-            {reminderOptions.map((option) => (
+            {REMINDER_OPTIONS.map((option) => (
               <label key={option.value} className="reminder-option">
                 <input
                   type="radio"
@@ -186,6 +211,7 @@ function CalendarIntegration({ event, onClose }) {
             ))}
           </div>
           <button
+            type="button"
             className="btn btn-set-reminder w-100"
             onClick={handleSetReminder}
           >
@@ -195,11 +221,13 @@ function CalendarIntegration({ event, onClose }) {
 
         <div className="calendar-note">
           <small className="text-muted">
-            💡 Tip: You can also manually add this event to any calendar app using the ICS file.
+            💡 Tip: You can also add this event to any calendar app using the
+            ICS file.
           </small>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

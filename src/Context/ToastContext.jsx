@@ -1,5 +1,13 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useContext, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 const ToastContext = createContext();
 
@@ -7,45 +15,78 @@ let toastCounter = 0;
 
 export function ToastProvider({ children }) {
   const [toasts, setToasts] = useState([]);
+  const timersRef = useRef(new Map());
 
-  const removeToast = (id) => {
-    setToasts((prev) => prev.filter((toast) => toast.id !== id));
-  };
-
-  const showToast = (message, type = "success", options = {}) => {
-    const id = `toast-${toastCounter++}`;
-    const duration = options.duration || 4000;
-    const persistent = options.persistent || false;
-
-    const newToast = {
-      id,
-      message,
-      type,
-      title: options.title || null,
-      icon: options.icon || null,
-      actions: options.actions || [],
-      persistent,
-    };
-
-    setToasts((prev) => [...prev, newToast]);
-
-    if (!persistent) {
-      setTimeout(() => {
-        removeToast(id);
-      }, duration);
+  const clearTimer = useCallback((id) => {
+    const timer = timersRef.current.get(id);
+    if (timer) {
+      clearTimeout(timer);
+      timersRef.current.delete(id);
     }
+  }, []);
 
-    return id;
-  };
+  const removeToast = useCallback(
+    (id) => {
+      clearTimer(id);
+      setToasts((prev) => prev.filter((toast) => toast.id !== id));
+    },
+    [clearTimer],
+  );
 
-  const clearAllToasts = () => {
+  const showToast = useCallback(
+    (message, type = "success", options = {}) => {
+      const id = `toast-${toastCounter++}`;
+      const duration = options.duration || 4000;
+      const persistent = Boolean(options.persistent);
+
+      const newToast = {
+        id,
+        message,
+        type,
+        title: options.title || null,
+        icon: options.icon || null,
+        actions: options.actions || [],
+        persistent,
+      };
+
+      setToasts((prev) => [...prev, newToast]);
+
+      if (!persistent) {
+        const timer = setTimeout(() => {
+          timersRef.current.delete(id);
+          setToasts((prev) => prev.filter((toast) => toast.id !== id));
+        }, duration);
+        timersRef.current.set(id, timer);
+      }
+
+      return id;
+    },
+    [],
+  );
+
+  const clearAllToasts = useCallback(() => {
+    timersRef.current.forEach((timer) => clearTimeout(timer));
+    timersRef.current.clear();
     setToasts([]);
-  };
+  }, []);
+
+  useEffect(() => {
+    const timers = timersRef.current;
+    return () => {
+      timers.forEach((timer) => clearTimeout(timer));
+      timers.clear();
+    };
+  }, []);
+
+  const value = useMemo(
+    () => ({ showToast, removeToast, clearAllToasts }),
+    [showToast, removeToast, clearAllToasts],
+  );
 
   return (
-    <ToastContext.Provider value={{ showToast, removeToast, clearAllToasts }}>
+    <ToastContext.Provider value={value}>
       {children}
-      <div className="toast-container">
+      <div className="toast-container" aria-live="polite" aria-atomic="true">
         {toasts.map((toast) => (
           <div
             key={toast.id}
@@ -61,8 +102,10 @@ export function ToastProvider({ children }) {
                 <span className="toast-text">{toast.message}</span>
               </div>
               <button
+                type="button"
                 className="toast-close"
                 onClick={() => removeToast(toast.id)}
+                aria-label="Dismiss notification"
               >
                 ×
               </button>
@@ -72,6 +115,7 @@ export function ToastProvider({ children }) {
                 {toast.actions.map((action, index) => (
                   <button
                     key={index}
+                    type="button"
                     className={`btn btn-sm ${action.className || "btn-outline-light"}`}
                     onClick={() => {
                       action.handler();

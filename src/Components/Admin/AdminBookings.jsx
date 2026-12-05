@@ -1,27 +1,36 @@
+import { useMemo, useState } from "react";
 import { useBookings } from "../../Context/BookingContext";
 import { useEvents } from "../../Context/EventContext";
+import { useToast } from "../../Context/ToastContext";
 import { cancelBookingAndRelease } from "../../Utils/bookingActions";
 import { downloadCsv } from "../../Utils/csv";
+import ConfirmModal from "../Common/ConfirmModal";
 
 function AdminBookings() {
   const { state, dispatch } = useBookings();
   const { state: eventState, dispatch: eventDispatch } = useEvents();
+  const { showToast } = useToast();
+  const [pendingCancel, setPendingCancel] = useState(null);
 
-  const eventFor = (id) => eventState.events.find((e) => e.id === id);
+  const eventsById = useMemo(
+    () => new Map(eventState.events.map((e) => [e.id, e])),
+    [eventState.events],
+  );
 
-  const handleCancel = (booking) => {
-    if (window.confirm("Cancel this booking and return its tickets?")) {
-      cancelBookingAndRelease(dispatch, eventDispatch, booking);
-    }
+  const confirmCancel = () => {
+    if (!pendingCancel) return;
+    cancelBookingAndRelease(dispatch, eventDispatch, pendingCancel);
+    showToast(`Booking ${pendingCancel.id} cancelled and tickets released.`, "info");
+    setPendingCancel(null);
   };
 
   const exportCsv = () => {
     if (!state.bookings.length) {
-      alert("There are no bookings to export.");
+      showToast("There are no bookings to export.", "info");
       return;
     }
     const rows = state.bookings.map((b) => {
-      const event = eventFor(b.eventId);
+      const event = eventsById.get(b.eventId);
       return {
         booking_id: b.id,
         booking_date: b.bookingDate || "",
@@ -40,13 +49,18 @@ function AdminBookings() {
       };
     });
     downloadCsv(`bookings-${new Date().toISOString().slice(0, 10)}.csv`, rows);
+    showToast(`Exported ${rows.length} bookings to CSV.`, "success");
   };
 
   return (
     <div>
       <div className="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
         <h2 className="mb-0">Manage bookings</h2>
-        <button type="button" className="btn btn-outline-primary" onClick={exportCsv}>
+        <button
+          type="button"
+          className="btn btn-outline-primary"
+          onClick={exportCsv}
+        >
           ⬇ Export CSV
         </button>
       </div>
@@ -75,7 +89,7 @@ function AdminBookings() {
               </tr>
             )}
             {state.bookings.map((booking) => {
-              const event = eventFor(booking.eventId);
+              const event = eventsById.get(booking.eventId);
               return (
                 <tr key={booking.id}>
                   <td>{booking.id}</td>
@@ -86,7 +100,9 @@ function AdminBookings() {
                   <td>{booking.quantity}</td>
                   <td>${Number(booking.totalPrice || 0).toFixed(2)}</td>
                   <td>
-                    <span className={`status-badge ${booking.status === "cancelled" ? "cancelled" : ""}`}>
+                    <span
+                      className={`status-badge ${booking.status === "cancelled" ? "cancelled" : ""}`}
+                    >
                       {booking.status}
                     </span>
                   </td>
@@ -95,7 +111,7 @@ function AdminBookings() {
                       <button
                         type="button"
                         className="btn btn-sm btn-danger"
-                        onClick={() => handleCancel(booking)}
+                        onClick={() => setPendingCancel(booking)}
                       >
                         Cancel
                       </button>
@@ -107,6 +123,20 @@ function AdminBookings() {
           </tbody>
         </table>
       </div>
+
+      <ConfirmModal
+        open={Boolean(pendingCancel)}
+        title="Cancel booking"
+        message={
+          pendingCancel
+            ? `Cancel booking ${pendingCancel.id} and return ${pendingCancel.quantity} ticket(s) to inventory?`
+            : ""
+        }
+        confirmLabel="Cancel booking"
+        tone="danger"
+        onConfirm={confirmCancel}
+        onCancel={() => setPendingCancel(null)}
+      />
     </div>
   );
 }

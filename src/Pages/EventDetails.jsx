@@ -1,5 +1,5 @@
 import { useParams, useNavigate, Link } from "react-router";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   Heart,
   Share2,
@@ -28,6 +28,7 @@ import SocialShare from "../Components/Common/SocialShare";
 import Recommendations from "../Components/Common/Recommendations";
 import CalendarIntegration from "../Components/Common/CalendarIntegration";
 import PriceChart from "../Components/Common/PriceChart";
+import SeatMap from "../Components/Common/SeatMap";
 import {
   getVenueSeatingPlan,
   getTakenSeats,
@@ -131,6 +132,24 @@ function EventDetails() {
     [usesSectionPricing, seatingPlan, selectedSeats, event?.price],
   );
 
+  const toggleSeat = useCallback(
+    (seat) => {
+      setBookingError("");
+      if (takenSeats.has(seat)) return;
+
+      if (selectedSeats.includes(seat)) {
+        setSelectedSeats((prev) => prev.filter((s) => s !== seat));
+        return;
+      }
+      if (selectedSeats.length >= MAX_SEATS) {
+        setBookingError(`You can select up to ${MAX_SEATS} seats per booking.`);
+        return;
+      }
+      setSelectedSeats((prev) => [...prev, seat]);
+    },
+    [takenSeats, selectedSeats],
+  );
+
   if (!event) {
     return (
       <div className="hp-empty-panel">
@@ -184,21 +203,6 @@ function EventDetails() {
     : event.price * effectiveQuantity * getMultiplier(activeTier);
   const groupDiscount = basePrice * getGroupDiscount(effectiveQuantity);
   const totalPrice = basePrice - groupDiscount;
-
-  const toggleSeat = (seat) => {
-    setBookingError("");
-    if (takenSeats.has(seat)) return;
-
-    if (selectedSeats.includes(seat)) {
-      setSelectedSeats(selectedSeats.filter((s) => s !== seat));
-      return;
-    }
-    if (selectedSeats.length >= MAX_SEATS) {
-      setBookingError(`You can select up to ${MAX_SEATS} seats per booking.`);
-      return;
-    }
-    setSelectedSeats([...selectedSeats, seat]);
-  };
 
   const selectShowtime = (time) => {
     setBookingError("");
@@ -740,371 +744,13 @@ function EventDetails() {
                     </div>
                   )}
 
-                  {/* Horizontally scrollable theatre wrapper on narrow phones */}
-                  <div className="hp-theatre-scroll">
-                    <div
-                      className={`hp-theatre-shell ${
-                        seatingPlan.layout === "semicircle" ? "is-semicircle" : ""
-                      }`}
-                    >
-                      {seatingPlan.layout === "semicircle" ? (
-                        (() => {
-                          const CX = 180;
-                          const CY = 26;
-                          const ROW_GEOMETRY = {
-                            A: { r: 102, seatStep: 17.5, aisleGap: 26 },
-                            B: { r: 146, seatStep: 12.2, aisleGap: 18 },
-                            C: { r: 190, seatStep: 9.6, aisleGap: 14.5 },
-                            D: { r: 240, seatStep: 9.2, aisleGap: 14 },
-                          };
-
-                          const placedRows = [];
-                          seatingPlan.sections.forEach((section) => {
-                            const secPrice = (
-                              event.price * (section.multiplier ?? 1)
-                            ).toFixed(2);
-                            const isVipSection =
-                              section.id === "box" ||
-                              section.id === "recliner" ||
-                              section.id === "cabaret";
-
-                            section.rows.forEach((row) => {
-                              const geom = ROW_GEOMETRY[row.label] || {
-                                r: 160,
-                                seatStep: 12,
-                                aisleGap: 18,
-                              };
-                              const blocks = row.blocks;
-                              const seatCount = blocks.reduce(
-                                (sum, b) => sum + b.length,
-                                0,
-                              );
-                              const aisleCount = Math.max(0, blocks.length - 1);
-                              const totalSpan =
-                                Math.max(0, seatCount - 1) * geom.seatStep +
-                                aisleCount * (geom.aisleGap - geom.seatStep);
-                              let angle = 90 + totalSpan / 2;
-
-                              const seats = [];
-                              blocks.forEach((block, blockIdx) => {
-                                block.forEach((seatNum, seatIdx) => {
-                                  const rad = (angle * Math.PI) / 180;
-                                  seats.push({
-                                    seat: `${row.label}${seatNum}`,
-                                    seatNum,
-                                    x: CX + geom.r * Math.cos(rad),
-                                    y: CY + geom.r * Math.sin(rad),
-                                    angle,
-                                    sectionName: section.name,
-                                    secPrice,
-                                    isVipSection,
-                                  });
-                                  const isLastInBlock =
-                                    seatIdx === block.length - 1;
-                                  const isLastBlock =
-                                    blockIdx === blocks.length - 1;
-                                  if (!isLastInBlock) {
-                                    angle -= geom.seatStep;
-                                  } else if (!isLastBlock) {
-                                    angle -= geom.aisleGap;
-                                  }
-                                });
-                              });
-
-                              const leftTagAngle =
-                                (seats[0]?.angle ?? 135) +
-                                Math.max(7.5, geom.seatStep * 0.72);
-                              const rightTagAngle =
-                                (seats[seats.length - 1]?.angle ?? 45) -
-                                Math.max(7.5, geom.seatStep * 0.72);
-
-                              placedRows.push({
-                                label: row.label,
-                                r: geom.r,
-                                seats,
-                                leftTag: {
-                                  x:
-                                    CX +
-                                    geom.r *
-                                      Math.cos((leftTagAngle * Math.PI) / 180),
-                                  y:
-                                    CY +
-                                    geom.r *
-                                      Math.sin((leftTagAngle * Math.PI) / 180),
-                                },
-                                rightTag: {
-                                  x:
-                                    CX +
-                                    geom.r *
-                                      Math.cos((rightTagAngle * Math.PI) / 180),
-                                  y:
-                                    CY +
-                                    geom.r *
-                                      Math.sin((rightTagAngle * Math.PI) / 180),
-                                },
-                              });
-                            });
-                          });
-
-                          return (
-                            <>
-                              <div
-                                className="hp-semicircle-arena"
-                                role="group"
-                                aria-label="Semi-circular theatre seating chart"
-                              >
-                                <svg
-                                  className="hp-semicircle-svg"
-                                  viewBox="0 0 360 296"
-                                  aria-hidden="true"
-                                >
-                                  {/* Thrust / Semi-circular Stage Apron */}
-                                  <path
-                                    d="M 102 10 L 258 10 A 78 58 0 0 1 102 10 Z"
-                                    className="hp-semicircle-stage-fill"
-                                  />
-                                  <path
-                                    d="M 102 10 A 78 58 0 0 0 258 10"
-                                    className="hp-semicircle-stage-rim"
-                                  />
-                                  {/* Concentric tier & walking aisle guide arcs centered at (180, 26) */}
-                                  <path
-                                    d="M 75 92 A 124 124 0 0 0 285 92"
-                                    className="hp-semicircle-arc-guide"
-                                  />
-                                  <path
-                                    d="M 11 158 A 215 215 0 0 0 349 158"
-                                    className="hp-semicircle-arc-guide is-balcony"
-                                  />
-                                </svg>
-
-                                <div
-                                  className="hp-semicircle-stage-label"
-                                  aria-hidden="true"
-                                >
-                                  <span>
-                                    {seatingPlan.stageLabel || "THRUST STAGE"}
-                                  </span>
-                                </div>
-
-                                <span
-                                  className="hp-semicircle-band-tag is-stalls"
-                                  aria-hidden="true"
-                                >
-                                  Orchestra Stalls
-                                </span>
-                                <span
-                                  className="hp-semicircle-band-tag is-balcony"
-                                  aria-hidden="true"
-                                >
-                                  Royal Box · Balcony
-                                </span>
-
-                                {placedRows.map((row) => (
-                                  <div key={row.label}>
-                                    <span
-                                      className="hp-semicircle-row-tag"
-                                      style={{
-                                        left: `${((row.leftTag.x / 360) * 100).toFixed(3)}%`,
-                                        top: `${((row.leftTag.y / 296) * 100).toFixed(3)}%`,
-                                      }}
-                                      aria-hidden="true"
-                                    >
-                                      {row.label}
-                                    </span>
-                                    <span
-                                      className="hp-semicircle-row-tag"
-                                      style={{
-                                        left: `${((row.rightTag.x / 360) * 100).toFixed(3)}%`,
-                                        top: `${((row.rightTag.y / 296) * 100).toFixed(3)}%`,
-                                      }}
-                                      aria-hidden="true"
-                                    >
-                                      {row.label}
-                                    </span>
-
-                                    {row.seats.map((item) => {
-                                      const isTaken = takenSeats.has(item.seat);
-                                      const isSelected = selectedSeats.includes(
-                                        item.seat,
-                                      );
-                                      const tilt = item.angle - 90;
-                                      return (
-                                        <button
-                                          key={item.seat}
-                                          type="button"
-                                          className={`hp-seat-btn hp-semicircle-seat ${
-                                            item.isVipSection ? "is-vip" : ""
-                                          } ${isTaken ? "taken" : ""} ${
-                                            isSelected ? "selected" : ""
-                                          }`}
-                                          style={{
-                                            left: `${((item.x / 360) * 100).toFixed(3)}%`,
-                                            top: `${((item.y / 296) * 100).toFixed(3)}%`,
-                                            "--seat-tilt": `${tilt.toFixed(1)}deg`,
-                                          }}
-                                          disabled={isTaken}
-                                          onClick={() => toggleSeat(item.seat)}
-                                          aria-label={`Seat ${item.seat}, ${item.sectionName}, $${item.secPrice}${
-                                            isTaken ? ", taken" : ""
-                                          }`}
-                                          aria-pressed={isSelected}
-                                        >
-                                          <span
-                                            style={{
-                                              transform: `rotate(${(-tilt).toFixed(1)}deg)`,
-                                            }}
-                                          >
-                                            {item.seatNum}
-                                          </span>
-                                        </button>
-                                      );
-                                    })}
-                                  </div>
-                                ))}
-                              </div>
-
-                              <div className="hp-semicircle-tier-legend">
-                                {seatingPlan.sections.map((section) => (
-                                  <div
-                                    key={section.id}
-                                    className="hp-semicircle-tier-pill"
-                                  >
-                                    <span
-                                      className={`hp-tier-dot is-${section.id}`}
-                                      aria-hidden="true"
-                                    />
-                                    <span>
-                                      <strong>
-                                        Row{" "}
-                                        {section.rows
-                                          .map((r) => r.label)
-                                          .join("–")}
-                                      </strong>{" "}
-                                      · {section.name}
-                                    </span>
-                                  </div>
-                                ))}
-                              </div>
-                            </>
-                          );
-                        })()
-                      ) : (
-                        <>
-                          <div className="hp-screen-arc" aria-hidden="true">
-                            <span>{seatingPlan.stageLabel || "SCREEN"}</span>
-                          </div>
-
-                          <div className="hp-seat-sections">
-                            {seatingPlan.sections.map((section, sectionIdx) => {
-                              const secPrice = (
-                                event.price * (section.multiplier ?? 1)
-                              ).toFixed(2);
-                              const isVipSection =
-                                section.id === "recliner" ||
-                                section.id === "box" ||
-                                section.id === "cabaret";
-                              return (
-                                <div key={section.id} className="hp-seat-section">
-                                  {sectionIdx > 0 && (
-                                    <div
-                                      className="hp-aisle-walkway"
-                                      aria-hidden="true"
-                                    >
-                                      <span>Walking aisle</span>
-                                    </div>
-                                  )}
-                                  <div className="hp-seat-section-header">
-                                    <span className="hp-seat-section-name">
-                                      {section.name}
-                                    </span>
-                                    <span className="hp-seat-section-tier hp-tabular">
-                                      {section.tier} · ${secPrice}
-                                    </span>
-                                  </div>
-
-                                  <div className="hp-seat-rows">
-                                    {section.rows.map((row) => (
-                                      <div
-                                        key={row.label}
-                                        className="hp-seat-row"
-                                      >
-                                        <span
-                                          className="hp-seat-row-label"
-                                          aria-hidden="true"
-                                        >
-                                          {row.label}
-                                        </span>
-                                        <div className="hp-seat-blocks">
-                                          {row.blocks.map((block, blockIdx) => (
-                                            <div
-                                              key={`${row.label}-b${blockIdx}`}
-                                              className="hp-seat-block"
-                                            >
-                                              {block.map((seatNum) => {
-                                                const seat = `${row.label}${seatNum}`;
-                                                const isTaken =
-                                                  takenSeats.has(seat);
-                                                const isSelected =
-                                                  selectedSeats.includes(seat);
-                                                return (
-                                                  <button
-                                                    key={seat}
-                                                    type="button"
-                                                    className={`hp-seat-btn ${
-                                                      isVipSection
-                                                        ? "is-vip"
-                                                        : ""
-                                                    } ${isTaken ? "taken" : ""} ${
-                                                      isSelected
-                                                        ? "selected"
-                                                        : ""
-                                                    }`}
-                                                    disabled={isTaken}
-                                                    onClick={() =>
-                                                      toggleSeat(seat)
-                                                    }
-                                                    aria-label={`Seat ${seat}, ${section.name}, $${secPrice}${
-                                                      isTaken ? ", taken" : ""
-                                                    }`}
-                                                    aria-pressed={isSelected}
-                                                  >
-                                                    {seatNum}
-                                                  </button>
-                                                );
-                                              })}
-                                            </div>
-                                          ))}
-                                        </div>
-                                        <span
-                                          className="hp-seat-row-label hp-seat-row-label-end"
-                                          aria-hidden="true"
-                                        >
-                                          {row.label}
-                                        </span>
-                                      </div>
-                                    ))}
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </>
-                      )}
-
-                      <div className="seat-legend hp-seat-legend">
-                        <span>
-                          <i className="seat-key available" /> Available
-                        </span>
-                        <span>
-                          <i className="seat-key selected" /> Selected
-                        </span>
-                        <span>
-                          <i className="seat-key taken" /> Taken
-                        </span>
-                      </div>
-                    </div>
-                  </div>
+                  <SeatMap
+                    seatingPlan={seatingPlan}
+                    basePrice={event.price}
+                    takenSeats={takenSeats}
+                    selectedSeats={selectedSeats}
+                    onToggleSeat={toggleSeat}
+                  />
 
                   <p className="text-muted small mt-2 mb-0">
                     Selected:{" "}

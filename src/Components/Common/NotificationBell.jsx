@@ -3,15 +3,25 @@ import { Link } from "react-router";
 import { Bell, Clock, Ticket, X } from "lucide-react";
 import { useAuth } from "../../Context/AuthContext";
 import { useBookings } from "../../Context/BookingContext";
+import { parseEventDateTime } from "../../Utils/useModalBehavior";
 
 const DISMISSED_KEY = "horizon_dismissed_notifications";
 const REMINDERS_KEY = "horizon_reminders";
 
-function readJson(key, fallback) {
+function readJsonArray(key) {
   try {
-    return JSON.parse(localStorage.getItem(key)) ?? fallback;
+    const parsed = JSON.parse(localStorage.getItem(key));
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
-    return fallback;
+    return [];
+  }
+}
+
+function writeJsonSafe(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage quota or sandbox restrictions
   }
 }
 
@@ -20,8 +30,12 @@ function NotificationBell() {
   const { state } = useBookings();
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
-  const [reminders, setReminders] = useState(() => readJson(REMINDERS_KEY, []));
-  const [dismissed, setDismissed] = useState(() => readJson(DISMISSED_KEY, []));
+  const [reminders, setReminders] = useState(() =>
+    readJsonArray(REMINDERS_KEY),
+  );
+  const [dismissed, setDismissed] = useState(() =>
+    readJsonArray(DISMISSED_KEY),
+  );
   const ref = useRef(null);
 
   useEffect(() => {
@@ -34,17 +48,26 @@ function NotificationBell() {
     const handleDown = (e) => {
       if (ref.current && !ref.current.contains(e.target)) setOpen(false);
     };
+    const handleKey = (e) => {
+      if (e.key === "Escape") setOpen(false);
+    };
     document.addEventListener("mousedown", handleDown);
-    return () => document.removeEventListener("mousedown", handleDown);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleDown);
+      document.removeEventListener("keydown", handleKey);
+    };
   }, [open]);
 
   const toggleOpen = () => {
     if (!open) {
-      setReminders(readJson(REMINDERS_KEY, []));
+      setReminders(readJsonArray(REMINDERS_KEY));
       setNow(Date.now());
     }
     setOpen((o) => !o);
   };
+
+  const dismissedSet = useMemo(() => new Set(dismissed), [dismissed]);
 
   const items = useMemo(() => {
     if (!user) return [];
@@ -53,48 +76,46 @@ function NotificationBell() {
     const list = [];
 
     reminders.forEach((r) => {
-      const eventTime = new Date(
-        `${r.eventDate}T${r.eventTime || "00:00"}`,
-      ).getTime();
+      const eventTime = parseEventDateTime(r.eventDate, r.eventTime).getTime();
       const due = new Date(r.reminderDate).getTime();
-      if (due <= now && eventTime >= now) {
+      if (!Number.isNaN(due) && due <= now && eventTime >= now) {
         list.push({
-          id: `rem-${r.eventId}-${r.eventDate}-${r.eventTime}`,
+          id: `rem-${r.eventId}-${r.eventDate}-${r.eventTime || ""}`,
           kind: "reminder",
           title: `Reminder: ${r.eventTitle}`,
-          text: `Starts ${r.eventDate} at ${r.eventTime}`,
+          text: `Starts ${r.eventDate}${r.eventTime ? ` at ${r.eventTime}` : ""}`,
         });
       }
     });
 
-    state.bookings.forEach((b) => {
+    (state.bookings || []).forEach((b) => {
       if (b.userId !== user.id || b.status !== "confirmed") return;
-      const start = new Date(`${b.date}T${b.time || "00:00"}`).getTime();
+      const start = parseEventDateTime(b.date, b.time).getTime();
       if (start >= now && start <= weekAhead) {
         list.push({
           id: `bk-${b.id}`,
           kind: "booking",
           title: b.title,
-          text: `Upcoming: ${b.date} at ${b.time}`,
+          text: `Upcoming: ${b.date}${b.time ? ` at ${b.time}` : ""}`,
         });
       }
     });
 
-    return list.filter((item) => !dismissed.includes(item.id));
-  }, [user, reminders, state.bookings, dismissed, now]);
+    return list.filter((item) => !dismissedSet.has(item.id));
+  }, [user, reminders, state.bookings, dismissedSet, now]);
 
   if (!user) return null;
 
   const dismissAll = () => {
-    const ids = [...dismissed, ...items.map((i) => i.id)];
+    const ids = Array.from(new Set([...dismissed, ...items.map((i) => i.id)]));
     setDismissed(ids);
-    localStorage.setItem(DISMISSED_KEY, JSON.stringify(ids));
+    writeJsonSafe(DISMISSED_KEY, ids);
   };
 
   const dismissOne = (id) => {
-    const ids = [...dismissed, id];
+    const ids = Array.from(new Set([...dismissed, id]));
     setDismissed(ids);
-    localStorage.setItem(DISMISSED_KEY, JSON.stringify(ids));
+    writeJsonSafe(DISMISSED_KEY, ids);
   };
 
   return (
@@ -113,7 +134,7 @@ function NotificationBell() {
       </button>
 
       {open && (
-        <div className="notif-panel">
+        <div className="notif-panel" role="region" aria-label="Notifications">
           <div className="notif-head">
             <strong>Notifications</strong>
             {items.length > 0 && (
@@ -147,7 +168,7 @@ function NotificationBell() {
                   type="button"
                   className="notif-link-btn"
                   onClick={() => dismissOne(item.id)}
-                  aria-label="Dismiss"
+                  aria-label="Dismiss notification"
                 >
                   <X size={15} strokeWidth={1.8} />
                 </button>
