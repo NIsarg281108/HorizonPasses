@@ -17,7 +17,7 @@ function ToggleRow({ label, description, checked, onChange }) {
           type="checkbox"
           role="switch"
           aria-label={label}
-          checked={checked}
+          checked={Boolean(checked)}
           onChange={onChange}
         />
       </div>
@@ -99,8 +99,8 @@ function AccountSettings() {
     }
 
     deleteUser(user.id);
+    navigate("/", { replace: true });
     logout();
-    navigate("/");
   };
 
   return (

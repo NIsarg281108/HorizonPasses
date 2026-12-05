@@ -6,17 +6,23 @@ import { getEventImages } from "../Data/eventImages";
 const EventContext = createContext();
 const STORAGE_KEY = "horizon_events";
 
-// Generated placeholders are SVG data URLs, which start with "data:image/svg"
-const isGeneratedPlaceholder = (url) =>
-  typeof url === "string" && url.startsWith("data:image/svg");
+// Preserve custom covers generated in Poster Studio (data URLs) or explicitly flagged by an admin.
+const isCustomAdminImage = (event) => {
+  const url = event?.imageUrl;
+  if (typeof url !== "string") return false;
+  if (url.startsWith("data:image/") && !url.startsWith("data:image/svg")) {
+    return true;
+  }
+  return Boolean(event?.customCover);
+};
 
-// Mock events get their photo, even when a saved copy has the old placeholder.
-// Images set by an admin are left alone.
+// Built-in mock events always pick up the latest verified online posters & editorial photos
+// while leaving Studio-generated and explicitly custom-flagged covers intact.
 function refreshImages(events) {
   const mockIds = new Set(mockEvents.map((e) => e.id));
   return events.map((event) => {
     if (!mockIds.has(event.id)) return event;
-    if (!event.imageUrl || isGeneratedPlaceholder(event.imageUrl)) {
+    if (!isCustomAdminImage(event)) {
       return { ...event, imageUrl: getEventImages(event).main };
     }
     return event;

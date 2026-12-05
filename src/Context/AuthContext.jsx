@@ -16,12 +16,19 @@ const loadRegisteredUsers = () => {
   return [];
 };
 
-export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => {
+const loadStoredUser = () => {
+  try {
     const storedUser = localStorage.getItem("horizon_user");
     return storedUser ? JSON.parse(storedUser) : null;
-  });
+  } catch {
+    localStorage.removeItem("horizon_user");
+    return null;
+  }
+};
 
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(loadStoredUser);
+  const [justLoggedOut, setJustLoggedOut] = useState(false);
   const [registeredUsers, setRegisteredUsers] = useState(loadRegisteredUsers);
 
   useEffect(() => {
@@ -37,6 +44,7 @@ export function AuthProvider({ children }) {
       (u) => u.email === email && u.password === password,
     );
     if (found) {
+      setJustLoggedOut(false);
       setUser(found);
       localStorage.setItem("horizon_user", JSON.stringify(found));
       return true;
@@ -72,7 +80,10 @@ export function AuthProvider({ children }) {
     setUser(updatedUser);
     localStorage.setItem("horizon_user", JSON.stringify(updatedUser));
 
-    if (user.role === "user" && registeredUsers.some((u) => u.id === user.id)) {
+    if (
+      user.role === "user" &&
+      registeredUsers.some((u) => u.id === user.id)
+    ) {
       setRegisteredUsers((prev) =>
         prev.map((u) => (u.id === user.id ? updatedUser : u)),
       );
@@ -93,14 +104,17 @@ export function AuthProvider({ children }) {
   };
 
   const logout = () => {
+    setJustLoggedOut(true);
     setUser(null);
     localStorage.removeItem("horizon_user");
+    sessionStorage.removeItem("horizon_user");
   };
 
   return (
     <AuthContext.Provider
       value={{
         user,
+        justLoggedOut,
         login,
         register,
         logout,

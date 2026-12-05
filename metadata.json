@@ -1,0 +1,8 @@
+{
+  "name": "Horizon Pass",
+  "description": "Curated tickets for cinema premieres, live theatre, concerts, artisan workshops, and luxury getaways, featuring AI review moderation and an editorial Poster Studio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

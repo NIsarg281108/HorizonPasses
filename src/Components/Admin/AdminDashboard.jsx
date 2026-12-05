@@ -1,10 +1,26 @@
+import { useMemo, useState } from "react";
+import { Link } from "react-router";
+import {
+  Activity,
+  Award,
+  BarChart3,
+  Calendar,
+  DollarSign,
+  Download,
+  Plus,
+  Star,
+  Ticket,
+  Users,
+  Wand2,
+} from "lucide-react";
 import { useEvents } from "../../Context/EventContext";
 import { useBookings } from "../../Context/BookingContext";
 import { useAuth } from "../../Context/AuthContext";
 import { useReviews } from "../../Context/ReviewContext";
 import { useWishlist } from "../../Context/WishlistContext";
-import { useMemo, useState } from "react";
 import RevenueChart from "./RevenueChart";
+import ReviewModerationPanel from "./ReviewModerationPanel";
+import PlatformHealthScore from "./PlatformHealthScore";
 import {
   RANGE_OPTIONS,
   comparePeriods,
@@ -13,16 +29,17 @@ import {
   fmtChange,
 } from "../../Utils/analytics";
 import { downloadCsv } from "../../Utils/csv";
+import { getEventImages, handleImageError } from "../../Data/eventImages";
 
 function AdminDashboard() {
   const { state: eventState } = useEvents();
   const { state: rawBookingState } = useBookings();
   const { registeredUsers } = useAuth();
-  const { getAverageRating } = useReviews();
+  const { reviews, getAverageRating } = useReviews();
   const { wishlist } = useWishlist();
   const [timeRange, setTimeRange] = useState("7");
+  const [exportNotice, setExportNotice] = useState("");
 
-  // All the dashboard maths below use only bookings in the selected range
   const periods = useMemo(
     () => comparePeriods(rawBookingState.bookings, timeRange),
     [rawBookingState.bookings, timeRange],
@@ -45,8 +62,9 @@ function AdminDashboard() {
   };
 
   const exportRevenue = () => {
+    setExportNotice("");
     if (!scopedBookings.length) {
-      alert("No bookings in this period.");
+      setExportNotice("No bookings recorded in the selected date range.");
       return;
     }
     const rows = scopedBookings.map((b) => ({
@@ -68,7 +86,6 @@ function AdminDashboard() {
   const totalBookings = bookingState.bookings.length;
   const totalUsers = 2 + registeredUsers.length;
 
-  // Advanced analytics calculations
   const analytics = useMemo(() => {
     const totalRevenue = bookingState.bookings.reduce(
       (sum, b) => sum + (b.totalPrice || 0),
@@ -76,7 +93,6 @@ function AdminDashboard() {
     );
     const avgOrderValue = totalBookings > 0 ? totalRevenue / totalBookings : 0;
 
-    // Category breakdown
     const categoryStats = {};
     eventState.events.forEach((event) => {
       if (!categoryStats[event.category]) {
@@ -93,7 +109,6 @@ function AdminDashboard() {
       }
     });
 
-    // Top performing events
     const eventPerformance = eventState.events
       .map((event) => {
         const eventBookings = bookingState.bookings.filter(
@@ -124,7 +139,6 @@ function AdminDashboard() {
       })
       .sort((a, b) => b.revenue - a.revenue);
 
-    // User engagement metrics
     const activeUsers = new Set(bookingState.bookings.map((b) => b.userId))
       .size;
     const repeatCustomers = Object.entries(
@@ -134,7 +148,6 @@ function AdminDashboard() {
       }, {}),
     ).filter(([, count]) => count > 1).length;
 
-    // Recent activity
     const recentBookings = [...bookingState.bookings]
       .sort(
         (a, b) =>
@@ -161,7 +174,6 @@ function AdminDashboard() {
     wishlist,
   ]);
 
-  // Group bookings by user for display
   const bookingsByUser = {};
   bookingState.bookings.forEach((booking) => {
     if (!bookingsByUser[booking.userId]) {
@@ -171,14 +183,28 @@ function AdminDashboard() {
   });
 
   return (
-    <div className="admin-dashboard-enhanced">
+    <div className="admin-dashboard-enhanced hp-admin-dashboard">
       <div className="dashboard-header">
-        <h2>📊 Admin dashboard</h2>
-        <div className="d-flex gap-2 flex-wrap">
+        <div>
+          <span className="hp-section-kicker">Operations & Moderation</span>
+          <h2 className="hp-admin-heading">Admin Dashboard</h2>
+        </div>
+
+        <div className="d-flex gap-2 flex-wrap align-items-center">
+          <Link to="/admin/add-event" className="btn btn-primary hp-btn-icon">
+            <Plus size={15} aria-hidden="true" />
+            <span>Add Event</span>
+          </Link>
+          <Link to="/studio" className="btn btn-outline-primary hp-btn-icon">
+            <Wand2 size={15} aria-hidden="true" />
+            <span>Poster Studio</span>
+          </Link>
           <select
             className="form-select"
+            style={{ width: "auto" }}
             value={timeRange}
             onChange={(e) => setTimeRange(e.target.value)}
+            aria-label="Analytics time range"
           >
             {RANGE_OPTIONS.map((o) => (
               <option key={o.value} value={o.value}>
@@ -188,83 +214,118 @@ function AdminDashboard() {
           </select>
           <button
             type="button"
-            className="btn btn-outline-primary"
+            className="btn btn-outline-secondary hp-btn-icon"
             onClick={exportRevenue}
           >
-            ⬇ Export CSV
+            <Download size={15} aria-hidden="true" />
+            <span>Export CSV</span>
           </button>
         </div>
       </div>
 
-      {/* Key metrics */}
+      {exportNotice && (
+        <p className="hp-inline-notice is-error mb-0">{exportNotice}</p>
+      )}
+
+      {/* Prominent Platform Health Score Hero Card + Expandable Diagnostics */}
+      <PlatformHealthScore
+        events={eventState.events}
+        scopedBookings={scopedBookings}
+        allBookings={rawBookingState.bookings}
+        totalUsers={totalUsers}
+        reviews={reviews}
+      />
+
+      {/* Key Metrics */}
       <div className="metrics-grid">
         <div className="metric-card revenue">
-          <div className="metric-icon">💰</div>
+          <div className="metric-icon">
+            <DollarSign size={20} strokeWidth={1.8} />
+          </div>
           <div className="metric-content">
-            <div className="metric-value">
+            <div className="metric-value hp-tabular">
               ${analytics.totalRevenue.toFixed(2)}
             </div>
             <div className="metric-label">Revenue in range</div>
             <div
-              className={`metric-change ${changes.revenue >= 0 ? "positive" : "negative"}`}
+              className={`metric-change hp-tabular ${
+                changes.revenue >= 0 ? "positive" : "negative"
+              }`}
             >
               {fmtChange(changes.revenue)}
             </div>
           </div>
         </div>
         <div className="metric-card bookings">
-          <div className="metric-icon">🎫</div>
+          <div className="metric-icon">
+            <Ticket size={20} strokeWidth={1.8} />
+          </div>
           <div className="metric-content">
-            <div className="metric-value">{totalBookings}</div>
+            <div className="metric-value hp-tabular">{totalBookings}</div>
             <div className="metric-label">Bookings in range</div>
             <div
-              className={`metric-change ${changes.bookings >= 0 ? "positive" : "negative"}`}
+              className={`metric-change hp-tabular ${
+                changes.bookings >= 0 ? "positive" : "negative"
+              }`}
             >
               {fmtChange(changes.bookings)}
             </div>
           </div>
         </div>
         <div className="metric-card users">
-          <div className="metric-icon">👥</div>
+          <div className="metric-icon">
+            <Users size={20} strokeWidth={1.8} />
+          </div>
           <div className="metric-content">
-            <div className="metric-value">{totalUsers}</div>
+            <div className="metric-value hp-tabular">{totalUsers}</div>
             <div className="metric-label">Total users</div>
             <div
-              className={`metric-change ${changes.users >= 0 ? "positive" : "negative"}`}
+              className={`metric-change hp-tabular ${
+                changes.users >= 0 ? "positive" : "negative"
+              }`}
             >
               {fmtChange(changes.users)}
             </div>
           </div>
         </div>
         <div className="metric-card events">
-          <div className="metric-icon">🎭</div>
+          <div className="metric-icon">
+            <Calendar size={20} strokeWidth={1.8} />
+          </div>
           <div className="metric-content">
-            <div className="metric-value">{totalEvents}</div>
-            <div className="metric-label">Active events</div>
-            <div className="metric-change neutral">Not tracked</div>
+            <div className="metric-value hp-tabular">{totalEvents}</div>
+            <div className="metric-label">Active listings</div>
+            <div className="metric-change neutral">Live catalog</div>
           </div>
         </div>
       </div>
 
-      {/* Secondary metrics */}
+      {/* Gemini Decision 1 — Review Moderation & Quality Scoring Workbench */}
+      <ReviewModerationPanel />
+
+      {/* Secondary Metrics */}
       <div className="secondary-metrics">
         <div className="secondary-metric">
           <div className="secondary-label">Average order value</div>
-          <div className="secondary-value">
+          <div className="secondary-value hp-tabular">
             ${analytics.avgOrderValue.toFixed(2)}
           </div>
         </div>
         <div className="secondary-metric">
-          <div className="secondary-label">Active users</div>
-          <div className="secondary-value">{analytics.activeUsers}</div>
+          <div className="secondary-label">Active buyers</div>
+          <div className="secondary-value hp-tabular">
+            {analytics.activeUsers}
+          </div>
         </div>
         <div className="secondary-metric">
           <div className="secondary-label">Repeat customers</div>
-          <div className="secondary-value">{analytics.repeatCustomers}</div>
+          <div className="secondary-value hp-tabular">
+            {analytics.repeatCustomers}
+          </div>
         </div>
         <div className="secondary-metric">
           <div className="secondary-label">Conversion rate</div>
-          <div className="secondary-value">
+          <div className="secondary-value hp-tabular">
             {analytics.conversionRate.toFixed(1)}%
           </div>
         </div>
@@ -273,7 +334,10 @@ function AdminDashboard() {
       {/* Charts */}
       <div className="charts-section">
         <div className="chart-card main-chart">
-          <h3>Revenue overview</h3>
+          <h3 className="hp-panel-heading">
+            <BarChart3 size={17} strokeWidth={1.8} aria-hidden="true" />
+            <span>Revenue overview</span>
+          </h3>
           <RevenueChart />
         </div>
         <div className="chart-card category-chart">
@@ -284,8 +348,8 @@ function AdminDashboard() {
                 <div key={category} className="category-item">
                   <div className="category-info">
                     <span className="category-name">{category}</span>
-                    <span className="category-stats">
-                      {stats.bookings} bookings • ${stats.revenue.toFixed(2)}
+                    <span className="category-stats hp-tabular">
+                      {stats.bookings} bookings · ${stats.revenue.toFixed(2)}
                     </span>
                   </div>
                   <div className="category-bar">
@@ -294,7 +358,7 @@ function AdminDashboard() {
                       style={{
                         width: `${stats.bookings > 0 ? (stats.bookings / totalBookings) * 100 : 0}%`,
                       }}
-                    ></div>
+                    />
                   </div>
                 </div>
               ),
@@ -303,22 +367,29 @@ function AdminDashboard() {
         </div>
       </div>
 
-      {/* Top performing events */}
+      {/* Top Performing Events */}
       <div className="top-events-section">
-        <h3>🏆 Top performing events</h3>
+        <h3 className="hp-panel-heading">
+          <Award size={17} strokeWidth={1.8} aria-hidden="true" />
+          <span>Top performing listings</span>
+        </h3>
         <div className="top-events-grid">
           {analytics.eventPerformance.slice(0, 4).map((event, index) => (
             <div key={event.id} className="top-event-card">
-              <div className="event-rank">#{index + 1}</div>
+              <div className="event-rank hp-tabular">#{index + 1}</div>
               <img
-                src={event.imageUrl}
+                src={getEventImages(event).main}
                 alt={event.title}
                 className="top-event-image"
+                referrerPolicy="no-referrer"
+                onError={(e) =>
+                  handleImageError(e, event.title, event.category)
+                }
               />
               <div className="top-event-info">
                 <h4>{event.title}</h4>
                 <p className="event-category">{event.category}</p>
-                <div className="event-metrics">
+                <div className="event-metrics hp-tabular">
                   <div className="metric">
                     <span className="metric-label">Revenue</span>
                     <span className="metric-value">
@@ -331,8 +402,9 @@ function AdminDashboard() {
                   </div>
                   <div className="metric">
                     <span className="metric-label">Rating</span>
-                    <span className="metric-value">
-                      {event.rating.toFixed(1)}⭐
+                    <span className="metric-value hp-inline-rating">
+                      <Star size={12} fill="currentColor" strokeWidth={1.6} aria-hidden="true" />
+                      {event.rating.toFixed(1)}
                     </span>
                   </div>
                 </div>
@@ -342,12 +414,15 @@ function AdminDashboard() {
         </div>
       </div>
 
-      {/* Recent activity */}
+      {/* Recent Activity */}
       <div className="recent-activity-section">
-        <h3>📋 Recent activity</h3>
+        <h3 className="hp-panel-heading">
+          <Activity size={17} strokeWidth={1.8} aria-hidden="true" />
+          <span>Recent activity</span>
+        </h3>
         <div className="activity-list">
           {analytics.recentBookings.length === 0 ? (
-            <p className="text-muted">No recent activity</p>
+            <p className="text-muted mb-0">No recent activity in this range.</p>
           ) : (
             analytics.recentBookings.map((booking) => {
               const event = eventState.events.find(
@@ -355,15 +430,17 @@ function AdminDashboard() {
               );
               return (
                 <div key={booking.id} className="activity-item">
-                  <div className="activity-icon">🎫</div>
+                  <div className="activity-icon">
+                    <Ticket size={16} strokeWidth={1.8} />
+                  </div>
                   <div className="activity-details">
-                    <strong>{event?.title || "Unknown event"}</strong>
-                    <p className="activity-meta">
-                      User {booking.userId} • {booking.quantity} tickets • $
+                    <strong>{event?.title || "Unknown listing"}</strong>
+                    <p className="activity-meta hp-tabular">
+                      User {booking.userId} · {booking.quantity} passes · $
                       {booking.totalPrice?.toFixed(2) || "0.00"}
                     </p>
                   </div>
-                  <div className="activity-time">
+                  <div className="activity-time hp-tabular">
                     {new Date(
                       booking.createdAt || booking.date,
                     ).toLocaleDateString()}
@@ -375,18 +452,18 @@ function AdminDashboard() {
         </div>
       </div>
 
-      {/* Detailed bookings table */}
+      {/* Detailed Bookings Table */}
       <div className="bookings-table-section">
-        <h3>📊 Detailed bookings</h3>
+        <h3>Detailed bookings</h3>
         <div className="table-responsive">
-          <table className="table table-striped bookings-table">
+          <table className="table table-striped bookings-table hp-tabular">
             <thead>
               <tr>
                 <th>User ID</th>
-                <th>Event</th>
+                <th>Listing</th>
                 <th>Category</th>
                 <th>Date</th>
-                <th>Quantity</th>
+                <th>Qty</th>
                 <th>Total</th>
                 <th>Status</th>
               </tr>
@@ -408,17 +485,15 @@ function AdminDashboard() {
                       <tr key={`${userId}-${idx}`}>
                         <td>{userId}</td>
                         <td>{event ? event.title : "Unknown"}</td>
-                        <td>
-                          <span className="category-badge">
-                            {event?.category || "N/A"}
-                          </span>
-                        </td>
+                        <td>{event?.category || "N/A"}</td>
                         <td>{booking.date}</td>
                         <td>{booking.quantity}</td>
                         <td>${booking.totalPrice?.toFixed(2) || "0.00"}</td>
                         <td>
                           <span
-                            className={`status-badge ${booking.status === "cancelled" ? "cancelled" : ""}`}
+                            className={`status-badge ${
+                              booking.status === "cancelled" ? "cancelled" : ""
+                            }`}
                           >
                             {booking.status || "confirmed"}
                           </span>

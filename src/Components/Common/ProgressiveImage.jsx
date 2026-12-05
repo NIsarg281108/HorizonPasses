@@ -1,46 +1,43 @@
-import { useEffect, useMemo, useState } from "react";
-import { createPlaceholderImage } from "../../Utils/Helpers";
+import { useMemo, useState } from "react";
+import { buildBrandedPlaceholder } from "../../Services/moviePosterService";
 
-function ProgressiveImage({ src, alt, className = "", style, ...props }) {
+function ProgressiveImage({
+  src,
+  alt,
+  category = "Movies",
+  className = "",
+  style,
+  ...props
+}) {
   const fallbackSrc = useMemo(
-    () => createPlaceholderImage(alt || "Event", ["#6d5efb", "#3ecf8e"]),
-    [alt],
+    () => buildBrandedPlaceholder(alt || "Horizon Pass", category),
+    [alt, category],
   );
 
-  const [imageSrc, setImageSrc] = useState(src || fallbackSrc);
-  const [loaded, setLoaded] = useState(false);
+  const [failedSrc, setFailedSrc] = useState(null);
+  const [loadedSrc, setLoadedSrc] = useState(null);
 
-  useEffect(() => {
-    const target = src || fallbackSrc;
-    const img = new Image();
-
-    img.onload = () => {
-      setImageSrc(target);
-      setLoaded(true);
-    };
-    img.onerror = () => {
-      setImageSrc(fallbackSrc);
-      setLoaded(true);
-    };
-    img.src = target;
-
-    return () => {
-      img.onload = null;
-      img.onerror = null;
-    };
-  }, [src, fallbackSrc]);
+  const activeSrc = !src || failedSrc === src ? fallbackSrc : src;
+  const loaded = loadedSrc === activeSrc || activeSrc === fallbackSrc;
 
   return (
-    <div className="progressive-image-wrapper" style={style}>
+    <div className="hp-img-frame progressive-image-wrapper" style={style}>
       {!loaded && (
         <div className="progressive-image-placeholder" aria-hidden="true" />
       )}
       <img
-        src={imageSrc}
+        src={activeSrc}
         alt={alt}
         loading="lazy"
-        className={`progressive-image ${loaded ? "loaded" : ""} ${className}`}
-        onError={() => setImageSrc(fallbackSrc)}
+        referrerPolicy="no-referrer"
+        className={`hp-img progressive-image ${loaded ? "loaded" : ""} ${className}`}
+        onLoad={() => setLoadedSrc(activeSrc)}
+        onError={() => {
+          if (src && failedSrc !== src) {
+            setFailedSrc(src);
+          }
+          setLoadedSrc(fallbackSrc);
+        }}
         {...props}
       />
     </div>

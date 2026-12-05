@@ -1,25 +1,45 @@
 import { useState, useMemo } from "react";
+import { Link, useNavigate } from "react-router";
+import {
+  Calendar,
+  Clock,
+  DollarSign,
+  Heart,
+  LayoutDashboard,
+  LogOut,
+  MapPin,
+  Settings,
+  ShieldCheck,
+  Star,
+  Ticket,
+  User,
+  UtensilsCrossed,
+  XCircle,
+} from "lucide-react";
 import { useAuth } from "../Context/AuthContext";
 import { useBookings } from "../Context/BookingContext";
 import { useWishlist } from "../Context/WishlistContext";
 import { useEvents } from "../Context/EventContext";
 import { useReviews } from "../Context/ReviewContext";
-import { Link } from "react-router";
 import EventCard from "../Components/Common/EventCard";
 import AccountSettings from "../Components/Profile/AccountSettings";
 import FoodOrderModal from "../Components/Profile/FoodOrderModal";
 import PrintableTicket from "../Components/Profile/PrintableTicket";
 import { cancelBookingAndRelease } from "../Utils/bookingActions";
+import { getEventImages, handleImageError } from "../Data/eventImages";
+import { getAddOnButtonLabel } from "../Data/mockFoodMenu";
 
 function Profile() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
   const { state: bookingState, dispatch: bookingDispatch } = useBookings();
   const { wishlist } = useWishlist();
   const { state: eventState, dispatch: eventDispatch } = useEvents();
   const { getReviewsForEvent } = useReviews();
   const [activeTab, setActiveTab] = useState("overview");
-  const [orderingBookingId, setOrderingBookingId] = useState(null);
+  const [orderingBooking, setOrderingBooking] = useState(null);
   const [ticketBooking, setTicketBooking] = useState(null);
+  const [confirmCancelId, setConfirmCancelId] = useState(null);
 
   const favoriteEvents = useMemo(
     () => eventState.events.filter((event) => wishlist.includes(event.id)),
@@ -30,6 +50,12 @@ function Profile() {
     () => bookingState.bookings.filter((b) => b.userId === user?.id),
     [bookingState.bookings, user?.id],
   );
+
+  const getBookingCover = (booking) => {
+    const matched = eventState.events.find((e) => e.id === booking.eventId);
+    if (matched) return getEventImages(matched).main;
+    return booking.imageUrl;
+  };
 
   const stats = useMemo(() => {
     const totalBookings = userBookings.length;
@@ -46,8 +72,9 @@ function Profile() {
     const reviewsCount = userBookings.reduce(
       (count, b) =>
         count +
-        getReviewsForEvent(b.eventId).filter((r) => r.userId === user?.id)
-          .length,
+        getReviewsForEvent(b.eventId, { includeHidden: true }).filter(
+          (r) => r.userId === user?.id,
+        ).length,
       0,
     );
 
@@ -61,7 +88,6 @@ function Profile() {
     };
   }, [userBookings, favoriteEvents, getReviewsForEvent, user?.id]);
 
-  // Registered users get a timestamp as their id, demo accounts get small ids
   const memberSince = useMemo(() => {
     const timestamp = Number(user?.id);
     if (Number.isFinite(timestamp) && timestamp > 1e12) {
@@ -70,10 +96,9 @@ function Profile() {
         year: "numeric",
       });
     }
-    return "Demo account";
+    return "Demo member";
   }, [user?.id]);
 
-  // Most common categories from bookings and wishlist
   const favoriteCategories = useMemo(() => {
     const counts = {};
     const add = (category) => {
@@ -90,19 +115,21 @@ function Profile() {
     return top.length ? top.join(", ") : "None yet";
   }, [userBookings, favoriteEvents]);
 
-  const handleCancelBooking = (booking) => {
-    if (window.confirm("Cancel this booking? Its tickets will be released.")) {
-      cancelBookingAndRelease(bookingDispatch, eventDispatch, booking);
-    }
+  const handleConfirmCancel = (booking) => {
+    cancelBookingAndRelease(bookingDispatch, eventDispatch, booking);
+    setConfirmCancelId(null);
   };
 
   if (!user) {
     return (
       <div className="profile-login-prompt">
-        <div className="login-prompt-content">
-          <h3>Please login to view your profile</h3>
+        <div className="login-prompt-content hp-empty-panel">
+          <h3>Sign in to view your passes</h3>
+          <p className="text-muted">
+            Access your tickets, saved events, and preferences in one place.
+          </p>
           <Link to="/login" className="btn btn-primary">
-            Login
+            Sign in
           </Link>
         </div>
       </div>
@@ -110,92 +137,143 @@ function Profile() {
   }
 
   return (
-    <div className="profile-page">
-      <div className="profile-header">
+    <div className="profile-page hp-profile-page">
+      {/* Clean Editorial Member Header */}
+      <div className="profile-header hp-profile-header">
         <div className="profile-avatar">
           <div className="avatar-circle">
             {user.name.charAt(0).toUpperCase()}
           </div>
         </div>
         <div className="profile-info">
+          <div className="hp-profile-role-line">
+            {user.role === "admin" ? (
+              <>
+                <ShieldCheck size={14} strokeWidth={1.9} aria-hidden="true" />
+                <span>Administrator</span>
+              </>
+            ) : (
+              <>
+                <User size={14} strokeWidth={1.9} aria-hidden="true" />
+                <span>Horizon Pass Member</span>
+              </>
+            )}
+            <span aria-hidden="true">·</span>
+            <span>{memberSince}</span>
+          </div>
           <h1 className="profile-name">{user.name}</h1>
           <p className="profile-email">{user.email}</p>
-          <span
-            className={`profile-role ${user.role === "admin" ? "admin" : "user"}`}
-          >
-            {user.role === "admin" ? "👑 Admin" : "👤 User"}
-          </span>
         </div>
-        <div className="profile-actions">
-          <Link to="/wishlist" className="btn btn-outline-primary">
-            ❤️ Wishlist ({stats.favoriteCount})
+        <div className="profile-actions d-flex gap-2 flex-wrap">
+          <Link to="/wishlist" className="btn btn-outline-primary hp-btn-icon">
+            <Heart size={15} strokeWidth={1.8} aria-hidden="true" />
+            <span>Wishlist ({stats.favoriteCount})</span>
           </Link>
+          <button
+            type="button"
+            className="btn btn-outline-secondary hp-btn-icon"
+            onClick={() => {
+              navigate("/", { replace: true });
+              logout();
+            }}
+          >
+            <LogOut size={15} strokeWidth={1.8} aria-hidden="true" />
+            <span>Sign out</span>
+          </button>
         </div>
       </div>
 
-      <div className="stats-grid">
+      {/* 4-Column Tabular Stats Strip */}
+      <div className="stats-grid hp-stats-grid">
         <div className="stat-card">
-          <div className="stat-icon">🎫</div>
+          <div className="stat-icon hp-stat-icon">
+            <Ticket size={20} strokeWidth={1.8} />
+          </div>
           <div className="stat-content">
-            <div className="stat-number">{stats.totalBookings}</div>
+            <div className="stat-number hp-tabular">{stats.totalBookings}</div>
             <div className="stat-label">Total Bookings</div>
           </div>
         </div>
         <div className="stat-card">
-          <div className="stat-icon">💰</div>
+          <div className="stat-icon hp-stat-icon">
+            <DollarSign size={20} strokeWidth={1.8} />
+          </div>
           <div className="stat-content">
-            <div className="stat-number">${stats.totalSpent.toFixed(2)}</div>
+            <div className="stat-number hp-tabular">
+              ${stats.totalSpent.toFixed(2)}
+            </div>
             <div className="stat-label">Total Spent</div>
           </div>
         </div>
         <div className="stat-card">
-          <div className="stat-icon">📅</div>
+          <div className="stat-icon hp-stat-icon">
+            <Calendar size={20} strokeWidth={1.8} />
+          </div>
           <div className="stat-content">
-            <div className="stat-number">{stats.upcomingBookings}</div>
-            <div className="stat-label">Upcoming Events</div>
+            <div className="stat-number hp-tabular">
+              {stats.upcomingBookings}
+            </div>
+            <div className="stat-label">Upcoming Passes</div>
           </div>
         </div>
         <div className="stat-card">
-          <div className="stat-icon">⭐</div>
+          <div className="stat-icon hp-stat-icon">
+            <Star size={20} strokeWidth={1.8} />
+          </div>
           <div className="stat-content">
-            <div className="stat-number">{stats.reviewsCount}</div>
-            <div className="stat-label">Reviews Given</div>
+            <div className="stat-number hp-tabular">{stats.reviewsCount}</div>
+            <div className="stat-label">Reviews Written</div>
           </div>
         </div>
       </div>
 
-      <div className="profile-tabs">
+      {/* Segmented Profile Tabs */}
+      <div className="profile-tabs hp-profile-tabs" role="tablist">
         <button
-          className={`tab-button ${activeTab === "overview" ? "active" : ""}`}
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "overview"}
+          className={`tab-button hp-tab-btn ${activeTab === "overview" ? "active" : ""}`}
           onClick={() => setActiveTab("overview")}
         >
-          📊 Overview
+          <LayoutDashboard size={15} strokeWidth={1.8} aria-hidden="true" />
+          <span>Overview</span>
         </button>
         <button
-          className={`tab-button ${activeTab === "bookings" ? "active" : ""}`}
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "bookings"}
+          className={`tab-button hp-tab-btn ${activeTab === "bookings" ? "active" : ""}`}
           onClick={() => setActiveTab("bookings")}
         >
-          🎫 My Bookings
+          <Ticket size={15} strokeWidth={1.8} aria-hidden="true" />
+          <span>My Tickets ({userBookings.length})</span>
         </button>
         <button
-          className={`tab-button ${activeTab === "favorites" ? "active" : ""}`}
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "favorites"}
+          className={`tab-button hp-tab-btn ${activeTab === "favorites" ? "active" : ""}`}
           onClick={() => setActiveTab("favorites")}
         >
-          ❤️ Favorites ({stats.favoriteCount})
+          <Heart size={15} strokeWidth={1.8} aria-hidden="true" />
+          <span>Saved ({stats.favoriteCount})</span>
         </button>
         <button
-          className={`tab-button ${activeTab === "settings" ? "active" : ""}`}
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "settings"}
+          className={`tab-button hp-tab-btn ${activeTab === "settings" ? "active" : ""}`}
           onClick={() => setActiveTab("settings")}
         >
-          ⚙️ Settings
+          <Settings size={15} strokeWidth={1.8} aria-hidden="true" />
+          <span>Settings</span>
         </button>
       </div>
 
       <div className="profile-content">
         {activeTab === "overview" && (
           <div className="overview-section">
-            <h2>Account Overview</h2>
-
             <div className="info-grid">
               <div className="info-card">
                 <h3>Personal Information</h3>
@@ -238,15 +316,17 @@ function Profile() {
                 <div className="info-item">
                   <span className="info-label">Account Type</span>
                   <span className="info-value">
-                    {user.role === "admin" ? "Administrator" : "Standard User"}
+                    {user.role === "admin" ? "Administrator" : "Member"}
                   </span>
                 </div>
                 <div className="info-item">
-                  <span className="info-label">Total Events Attended</span>
-                  <span className="info-value">{stats.completedBookings}</span>
+                  <span className="info-label">Events Attended</span>
+                  <span className="info-value hp-tabular">
+                    {stats.completedBookings}
+                  </span>
                 </div>
                 <div className="info-item">
-                  <span className="info-label">Favorite Categories</span>
+                  <span className="info-label">Top Categories</span>
                   <span className="info-value">{favoriteCategories}</span>
                 </div>
               </div>
@@ -254,7 +334,18 @@ function Profile() {
 
             {userBookings.length > 0 && (
               <div className="recent-bookings">
-                <h3>Recent Bookings</h3>
+                <div className="hp-section-head-compact">
+                  <h3>Recent passes</h3>
+                  {userBookings.length > 3 && (
+                    <button
+                      type="button"
+                      className="hp-section-link"
+                      onClick={() => setActiveTab("bookings")}
+                    >
+                      View all ({userBookings.length})
+                    </button>
+                  )}
+                </div>
                 <div className="bookings-list">
                   {userBookings.slice(0, 3).map((booking) => (
                     <Link
@@ -263,33 +354,29 @@ function Profile() {
                       className="booking-item"
                     >
                       <img
-                        src={booking.imageUrl}
+                        src={getBookingCover(booking)}
                         alt={booking.title}
                         className="booking-thumb"
+                        referrerPolicy="no-referrer"
+                        onError={(e) =>
+                          handleImageError(e, booking.title, booking.category)
+                        }
                       />
                       <div className="booking-details">
                         <strong>{booking.title}</strong>
                         <p className="booking-meta">
-                          {booking.venue} • {booking.date}
+                          {booking.venue} · {booking.date}
                         </p>
                         <span className={`booking-status ${booking.status}`}>
                           {booking.status}
                         </span>
                       </div>
-                      <div className="booking-price">
+                      <div className="booking-price hp-tabular">
                         ${booking.totalPrice?.toFixed(2) || "0.00"}
                       </div>
                     </Link>
                   ))}
                 </div>
-                {userBookings.length > 3 && (
-                  <button
-                    className="btn btn-outline-primary mt-3"
-                    onClick={() => setActiveTab("bookings")}
-                  >
-                    View all bookings
-                  </button>
-                )}
               </div>
             )}
           </div>
@@ -297,91 +384,155 @@ function Profile() {
 
         {activeTab === "bookings" && (
           <div className="bookings-section">
-            <h2>My Bookings</h2>
+            <div className="hp-section-head-compact">
+              <h2>My Passes & Bookings</h2>
+            </div>
+
             {userBookings.length === 0 ? (
-              <div className="empty-state">
-                <div className="empty-icon">🎫</div>
-                <h3>No bookings yet</h3>
+              <div className="empty-state hp-empty-panel">
+                <Ticket size={32} strokeWidth={1.5} className="hp-empty-icon" />
+                <h3>No passes booked yet</h3>
                 <p className="text-muted">
-                  Start exploring events and make your first booking!
+                  Explore upcoming cinema premieres, live concerts, and weekend
+                  getaways to book your first pass.
                 </p>
                 <Link to="/movies" className="btn btn-primary">
                   Explore Events
                 </Link>
               </div>
             ) : (
-              <div className="bookings-grid">
+              <div className="hp-pass-list">
                 {userBookings.map((booking) => (
-                  <div key={booking.id} className="booking-card-wrap">
+                  <article key={booking.id} className="hp-pass-card">
                     <Link
                       to={`/event/${booking.eventId}`}
-                      className="booking-card"
+                      className="hp-pass-media"
                     >
                       <img
-                        src={booking.imageUrl}
+                        src={getBookingCover(booking)}
                         alt={booking.title}
-                        className="booking-image"
+                        className="hp-pass-img"
+                        referrerPolicy="no-referrer"
+                        onError={(e) =>
+                          handleImageError(e, booking.title, booking.category)
+                        }
                       />
-                      <div className="booking-info">
-                        <h4>{booking.title}</h4>
-                        <p className="booking-venue">{booking.venue}</p>
-                        <div className="booking-meta">
-                          <span>📅 {booking.date}</span>
-                          <span>⏰ {booking.time}</span>
-                        </div>
-                        <div className="booking-tier">
-                          <span className="tier-badge">{booking.tier}</span>
-                          <span className="quantity">x{booking.quantity}</span>
-                        </div>
-                        {booking.seats?.length > 0 && (
-                          <p className="booking-seats">
-                            Seats: {booking.seats.join(", ")}
-                          </p>
-                        )}
-                        <div className="booking-footer">
-                          <span className={`status-badge ${booking.status}`}>
-                            {booking.status}
-                          </span>
-                          <span className="price">
-                            ${booking.totalPrice?.toFixed(2) || "0.00"}
-                          </span>
-                        </div>
-                      </div>
                     </Link>
 
-                    {booking.status === "confirmed" && (
-                      <div className="booking-actions">
-                        <button
-                          type="button"
-                          className="btn btn-outline-primary btn-sm"
-                          onClick={() => setTicketBooking(booking)}
+                    <div className="hp-pass-body">
+                      <div className="hp-pass-top">
+                        <span className="hp-pass-tier">
+                          {booking.tier} · ×{booking.quantity}
+                        </span>
+                        <span
+                          className={`status-badge ${
+                            booking.status === "cancelled" ? "cancelled" : ""
+                          }`}
                         >
-                          🎟 Ticket
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-outline-primary btn-sm"
-                          onClick={() => setOrderingBookingId(booking.id)}
-                        >
-                          🍿 Order food
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-outline-danger btn-sm"
-                          onClick={() => handleCancelBooking(booking)}
-                        >
-                          Cancel
-                        </button>
+                          {booking.status}
+                        </span>
                       </div>
-                    )}
 
-                    {booking.foodOrders && booking.foodOrders.length > 0 && (
-                      <p className="text-muted small mt-2 mb-0">
-                        {booking.foodOrders.length} food order
-                        {booking.foodOrders.length === 1 ? "" : "s"} placed
-                      </p>
-                    )}
-                  </div>
+                      <Link
+                        to={`/event/${booking.eventId}`}
+                        className="hp-pass-title"
+                      >
+                        {booking.title}
+                      </Link>
+
+                      <div className="hp-pass-meta">
+                        <span>
+                          <MapPin size={13} strokeWidth={1.8} aria-hidden="true" />
+                          {booking.venue}
+                        </span>
+                        <span className="hp-tabular">
+                          <Calendar size={13} strokeWidth={1.8} aria-hidden="true" />
+                          {booking.date}
+                        </span>
+                        <span className="hp-tabular">
+                          <Clock size={13} strokeWidth={1.8} aria-hidden="true" />
+                          {booking.time}
+                        </span>
+                      </div>
+
+                      {booking.seats?.length > 0 && (
+                        <p className="hp-pass-seats hp-tabular">
+                          Seats: <strong>{booking.seats.join(", ")}</strong>
+                        </p>
+                      )}
+
+                      {booking.foodOrders && booking.foodOrders.length > 0 && (
+                        <p className="text-muted small mb-0">
+                          {booking.foodOrders.length} add-on{" "}
+                          {booking.foodOrders.length === 1 ? "order" : "orders"}{" "}
+                          included
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="hp-pass-stub">
+                      <div className="hp-pass-total hp-tabular">
+                        <span className="hp-pass-total-label">Paid</span>
+                        <strong>
+                          ${booking.totalPrice?.toFixed(2) || "0.00"}
+                        </strong>
+                      </div>
+
+                      {booking.status === "confirmed" && (
+                        <div className="hp-pass-actions">
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm hp-btn-icon"
+                            onClick={() => setTicketBooking(booking)}
+                          >
+                            <Ticket size={14} aria-hidden="true" />
+                            <span>View Pass</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-outline-primary btn-sm hp-btn-icon"
+                            onClick={() => setOrderingBooking(booking)}
+                          >
+                            <UtensilsCrossed size={14} aria-hidden="true" />
+                            <span>
+                              {getAddOnButtonLabel(
+                                eventState.events.find(
+                                  (e) => e.id === booking.eventId,
+                                ) || booking,
+                              )}
+                            </span>
+                          </button>
+                          {confirmCancelId === booking.id ? (
+                            <div className="hp-cancel-confirm">
+                              <button
+                                type="button"
+                                className="btn btn-danger btn-sm"
+                                onClick={() => handleConfirmCancel(booking)}
+                              >
+                                Confirm cancel
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-outline-secondary btn-sm"
+                                onClick={() => setConfirmCancelId(null)}
+                              >
+                                Keep
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn btn-outline-danger btn-sm hp-btn-icon"
+                              onClick={() => setConfirmCancelId(booking.id)}
+                            >
+                              <XCircle size={14} aria-hidden="true" />
+                              <span>Cancel</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </article>
                 ))}
               </div>
             )}
@@ -390,22 +541,23 @@ function Profile() {
 
         {activeTab === "favorites" && (
           <div className="favorites-section">
-            <h2>My Favorites</h2>
+            <h2>Saved Events & Getaways</h2>
             {favoriteEvents.length === 0 ? (
-              <div className="empty-state">
-                <div className="empty-icon">❤️</div>
-                <h3>No favorites yet</h3>
+              <div className="empty-state hp-empty-panel">
+                <Heart size={32} strokeWidth={1.5} className="hp-empty-icon" />
+                <h3>No saved listings yet</h3>
                 <p className="text-muted">
-                  Start saving events you're interested in!
+                  Tap the heart icon on any movie, show, or resort to build your
+                  shortlist.
                 </p>
                 <Link to="/movies" className="btn btn-primary">
                   Explore Events
                 </Link>
               </div>
             ) : (
-              <div className="favorites-grid">
+              <div className="events-grid hp-grid-poster">
                 {favoriteEvents.map((event) => (
-                  <div key={event.id} className="favorite-item">
+                  <div key={event.id} className="event-card-wrapper">
                     <EventCard event={event} />
                   </div>
                 ))}
@@ -417,10 +569,11 @@ function Profile() {
         {activeTab === "settings" && <AccountSettings />}
       </div>
 
-      {orderingBookingId && (
+      {orderingBooking && (
         <FoodOrderModal
-          bookingId={orderingBookingId}
-          onClose={() => setOrderingBookingId(null)}
+          bookingId={orderingBooking.id}
+          booking={orderingBooking}
+          onClose={() => setOrderingBooking(null)}
         />
       )}
 

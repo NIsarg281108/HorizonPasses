@@ -21,6 +21,7 @@ import EditEvent from './Components/Admin/EditEvent';
 import ManageUsers from './Components/Admin/ManageUsers';
 import AdminBookings from './Components/Admin/AdminBookings';
 import SearchResultsPage from './Pages/SearchResultsPage';
+import PosterStudio from './Pages/PosterStudio';
 
 const router = createBrowserRouter([
   {
@@ -30,6 +31,7 @@ const router = createBrowserRouter([
       { index: true, element: <Home /> },
       { path: 'login', element: <Login /> },
       { path: 'register', element: <Register /> },
+      { path: 'studio', element: <ProtectedRoute role="admin"><PosterStudio /></ProtectedRoute> },
       { path: 'movies', element: <ProtectedRoute><MoviesPage /></ProtectedRoute> },
       { path: 'plays', element: <ProtectedRoute><PlaysPage /></ProtectedRoute> },
       { path: 'activities', element: <ProtectedRoute><ActivitiesPage /></ProtectedRoute> },

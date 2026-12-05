@@ -1,6 +1,7 @@
 // src/Pages/PaymentSuccess.jsx
 import { useLocation, Link } from "react-router";
 import { useEffect, useRef } from "react";
+import { CheckCircle2 } from "lucide-react";
 import { useBookings } from "../Context/BookingContext";
 import { useAuth } from "../Context/AuthContext";
 import { useEvents } from "../Context/EventContext";
@@ -28,27 +29,33 @@ function PaymentSuccess() {
       JSON.stringify([...processed, paymentId]),
     );
 
+    const { initialFoodOrder, ...cleanBooking } = bookingData;
+
     const newBooking = {
-      ...bookingData,
+      ...cleanBooking,
       id: Date.now().toString(),
       userId: user.id,
       bookingDate: new Date().toISOString().split("T")[0],
       status: "confirmed",
       barcode: Math.random().toString().substring(2, 12),
-      foodOrders: [],
+      foodOrders: initialFoodOrder ? [initialFoodOrder] : [],
     };
 
     dispatch({ type: "ADD_BOOKING", payload: newBooking });
-    confirmBookingTickets(eventDispatch, bookingData.eventId, bookingData.quantity);
+    confirmBookingTickets(
+      eventDispatch,
+      bookingData.eventId,
+      bookingData.quantity,
+    );
   }, [bookingData, paymentId, user, dispatch, eventDispatch]);
 
   if (!bookingData) {
     return (
-      <div className="text-center">
-        <div className="alert alert-warning">
-          <h2>No booking information found</h2>
-          <p>Please check your tickets in the profile section.</p>
-        </div>
+      <div className="hp-empty-panel text-center">
+        <h2>No booking information found</h2>
+        <p className="text-muted">
+          Please check your digital passes in your Profile.
+        </p>
         <Link to="/profile" className="btn btn-primary">
           Go to My Tickets
         </Link>
@@ -56,30 +63,76 @@ function PaymentSuccess() {
     );
   }
 
+  const preOrderedItems = bookingData.initialFoodOrder?.items || [];
+
   return (
-    <div className="text-center">
-      <div className="alert alert-success">
-        <h2>Payment successful!</h2>
-        <p>Your tickets are booked.</p>
+    <div className="hp-success-page">
+      <div className="hp-success-card">
+        <div className="hp-success-head">
+          <span className="hp-success-icon" aria-hidden="true">
+            <CheckCircle2 size={28} strokeWidth={2} />
+          </span>
+          <div>
+            <span className="hp-section-kicker">Pass Issued</span>
+            <h2>Booking confirmed</h2>
+            <p className="text-muted mb-0">
+              Your digital pass is ready anytime inside Profile → My Tickets.
+            </p>
+          </div>
+        </div>
+
+        <div className="hp-success-summary hp-tabular">
+          <div className="confirm-item">
+            <span className="confirm-label">Experience</span>
+            <span className="confirm-value">{bookingData.title}</span>
+          </div>
+          <div className="confirm-item">
+            <span className="confirm-label">Venue & Schedule</span>
+            <span className="confirm-value">
+              {bookingData.venue} · {bookingData.date} · {bookingData.time}
+            </span>
+          </div>
+          <div className="confirm-item">
+            <span className="confirm-label">Tier & Quantity</span>
+            <span className="confirm-value">
+              {bookingData.tier} · ×{bookingData.quantity}
+            </span>
+          </div>
+          {bookingData.seats?.length > 0 && (
+            <div className="confirm-item">
+              <span className="confirm-label">Assigned Seats</span>
+              <span className="confirm-value">
+                {bookingData.seats.join(", ")}
+              </span>
+            </div>
+          )}
+          {preOrderedItems.length > 0 && (
+            <div className="confirm-item">
+              <span className="confirm-label">Pre-Ordered Add-Ons</span>
+              <span className="confirm-value">
+                {preOrderedItems
+                  .map((i) => `${i.quantity}× ${i.name}`)
+                  .join(", ")}
+              </span>
+            </div>
+          )}
+          <div className="confirm-item total">
+            <span className="confirm-label">Total Paid</span>
+            <span className="confirm-value total-amount">
+              ${Number(bookingData.totalPrice || 0).toFixed(2)}
+            </span>
+          </div>
+        </div>
+
+        <div className="hp-success-actions">
+          <Link to="/profile" className="btn btn-primary">
+            View My Tickets
+          </Link>
+          <Link to="/" className="btn btn-outline-secondary">
+            Back to Discover
+          </Link>
+        </div>
       </div>
-      <div className="card p-4 shadow-sm text-start">
-        <h5>{bookingData.title}</h5>
-        <p>
-          {bookingData.venue} • {bookingData.date} • {bookingData.time}
-        </p>
-        <p>
-          Tier: {bookingData.tier} | Quantity: {bookingData.quantity}
-        </p>
-        {bookingData.seats?.length > 0 && (
-          <p>Seats: {bookingData.seats.join(", ")}</p>
-        )}
-        <p>
-          Total paid: <strong>${Number(bookingData.totalPrice).toFixed(2)}</strong>
-        </p>
-      </div>
-      <Link to="/profile" className="btn btn-primary mt-3">
-        Go to My Tickets
-      </Link>
     </div>
   );
 }

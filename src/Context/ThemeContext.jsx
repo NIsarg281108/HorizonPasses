@@ -4,23 +4,25 @@ import { createContext, useContext, useState, useEffect } from "react";
 const ThemeContext = createContext();
 
 const getInitialTheme = () => {
-  const saved = localStorage.getItem("horizon_theme");
-  if (saved === "light" || saved === "dark") return saved;
-
-  // First visit: follow the system preference
-  const prefersDark =
-    typeof window !== "undefined" &&
-    window.matchMedia &&
-    window.matchMedia("(prefers-color-scheme: dark)").matches;
-
-  return prefersDark ? "dark" : "light";
+  try {
+    const saved = localStorage.getItem("horizon_theme");
+    if (saved === "light" || saved === "dark") return saved;
+  } catch {
+    // Fallback if storage is unavailable
+  }
+  return "light";
 };
 
 export function ThemeProvider({ children }) {
   const [theme, setTheme] = useState(getInitialTheme);
 
   useEffect(() => {
-    localStorage.setItem("horizon_theme", theme);
+    try {
+      localStorage.setItem("horizon_theme", theme);
+    } catch {
+      // Ignore storage quota errors
+    }
+    document.documentElement.setAttribute("data-theme", theme);
     document.documentElement.setAttribute("data-bs-theme", theme);
   }, [theme]);
 

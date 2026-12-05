@@ -1,12 +1,15 @@
-// src/Components/Admin/AddEvent.jsx
 import { useState } from "react";
-import { useEvents } from "../../Context/EventContext";
 import { useNavigate } from "react-router";
-import { createPlaceholderImage } from "../../Utils/Helpers";
+import { useEvents } from "../../Context/EventContext";
+import { EDITORIAL_ASSETS } from "../../Data/eventImages";
+import { fetchMoviePosterByTitle } from "../../Services/moviePosterService";
+import EventCoverStudio from "./EventCoverStudio";
 
 function AddEvent() {
   const { dispatch } = useEvents();
   const navigate = useNavigate();
+  const [fetchingPoster, setFetchingPoster] = useState(false);
+  const [posterNotice, setPosterNotice] = useState("");
 
   const [formData, setFormData] = useState({
     title: "",
@@ -24,11 +27,49 @@ function AddEvent() {
   });
 
   const handleChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
+    const { name, value } = e.target;
+    setFormData((prev) => ({ ...prev, [name]: value ?? "" }));
+    if (name === "title" || name === "category") {
+      setPosterNotice("");
+    }
   };
 
-  const handleSubmit = (e) => {
+  const handleFetchMoviePoster = async () => {
+    if (!formData.title.trim()) {
+      setPosterNotice("Enter a movie title first to fetch its official poster.");
+      return;
+    }
+    setFetchingPoster(true);
+    setPosterNotice("");
+    try {
+      const result = await fetchMoviePosterByTitle(formData.title);
+      if (result.found && result.posterUrl) {
+        setFormData((prev) => ({ ...prev, imageUrl: result.posterUrl }));
+        setPosterNotice(
+          `Loaded official poster for ${result.matchedTitle || formData.title}${
+            result.year ? ` (${result.year})` : ""
+          }.`,
+        );
+      } else {
+        setPosterNotice(
+          "No online poster found for that title — a branded Horizon Pass cover will be used.",
+        );
+      }
+    } finally {
+      setFetchingPoster(false);
+    }
+  };
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    let resolvedImageUrl = formData.imageUrl.trim();
+    if (!resolvedImageUrl && formData.category === "Movies" && formData.title.trim()) {
+      const fetched = await fetchMoviePosterByTitle(formData.title);
+      if (fetched.found && fetched.posterUrl) {
+        resolvedImageUrl = fetched.posterUrl;
+      }
+    }
+
     const newEvent = {
       ...formData,
       id: Date.now().toString(),
@@ -44,36 +85,47 @@ function AddEvent() {
       facilities: formData.facilities
         ? formData.facilities.split(",").map((f) => f.trim())
         : undefined,
+      customCover: Boolean(formData.imageUrl.trim()),
       imageUrl:
-        formData.imageUrl ||
-        createPlaceholderImage("Event", ["#6d5efb", "#3ecf8e"]),
+        resolvedImageUrl ||
+        EDITORIAL_ASSETS[formData.category] ||
+        EDITORIAL_ASSETS.Movies,
     };
     dispatch({ type: "ADD_EVENT", payload: newEvent });
-    alert("Event added successfully!");
     navigate("/admin");
   };
 
   return (
     <div className="row justify-content-center">
-      <div className="col-md-8">
-        <h2 className="mb-4">Add New Event</h2>
+      <div className="col-lg-9">
+        <div className="mb-4">
+          <span className="hp-section-kicker">Admin Catalog</span>
+          <h2 className="mb-1">Add New Event</h2>
+          <p className="text-muted mb-0">
+            Configure listing details and generate or upload bespoke cover
+            artwork.
+          </p>
+        </div>
+
         <form onSubmit={handleSubmit}>
-          <div className="row">
-            <div className="col-md-6 mb-2">
+          <div className="row g-3">
+            <div className="col-md-6">
+              <label className="form-label">Event Title</label>
               <input
                 name="title"
                 className="form-control"
-                placeholder="Title"
-                value={formData.title}
+                placeholder="e.g., Sunset Symphony Live"
+                value={formData.title ?? ""}
                 onChange={handleChange}
                 required
               />
             </div>
-            <div className="col-md-6 mb-2">
+            <div className="col-md-6">
+              <label className="form-label">Category</label>
               <select
                 name="category"
                 className="form-select"
-                value={formData.category}
+                value={formData.category ?? "Movies"}
                 onChange={handleChange}
               >
                 <option>Movies</option>
@@ -83,115 +135,161 @@ function AddEvent() {
                 <option>Resorts & Hotels</option>
               </select>
             </div>
-            <div className="col-12 mb-2">
+            <div className="col-12">
+              <label className="form-label">Description</label>
               <textarea
                 name="description"
                 className="form-control"
-                placeholder="Description"
-                value={formData.description}
+                placeholder="Describe what makes this experience special..."
+                value={formData.description ?? ""}
                 onChange={handleChange}
-              ></textarea>
+              />
             </div>
-            <div className="col-md-4 mb-2">
+            <div className="col-md-4">
+              <label className="form-label">Date</label>
               <input
                 name="date"
                 type="date"
                 className="form-control"
-                value={formData.date}
+                value={formData.date ?? ""}
                 onChange={handleChange}
                 required
               />
             </div>
-            <div className="col-md-4 mb-2">
+            <div className="col-md-4">
+              <label className="form-label">Time</label>
               <input
                 name="time"
                 type="time"
                 className="form-control"
-                value={formData.time}
+                value={formData.time ?? ""}
                 onChange={handleChange}
               />
             </div>
-            <div className="col-md-4 mb-2">
+            <div className="col-md-4">
+              <label className="form-label">Venue</label>
               <input
                 name="venue"
                 className="form-control"
-                placeholder="Venue"
-                value={formData.venue}
+                placeholder="e.g., National Theatre"
+                value={formData.venue ?? ""}
                 onChange={handleChange}
                 required
               />
             </div>
-            <div className="col-md-4 mb-2">
+            <div className="col-md-4">
+              <label className="form-label">Base Price ($)</label>
               <input
                 name="price"
                 type="number"
+                min="0"
                 className="form-control"
-                placeholder="Price"
-                value={formData.price}
+                placeholder="45"
+                value={formData.price ?? ""}
                 onChange={handleChange}
                 required
               />
             </div>
-            <div className="col-md-4 mb-2">
+            <div className="col-md-4">
+              <label className="form-label">Total Capacity</label>
               <input
                 name="totalTickets"
                 type="number"
+                min="1"
                 className="form-control"
-                placeholder="Total Tickets"
-                value={formData.totalTickets}
+                placeholder="150"
+                value={formData.totalTickets ?? ""}
                 onChange={handleChange}
                 required
               />
             </div>
-            <div className="col-md-4 mb-2">
-              <input
-                name="imageUrl"
-                className="form-control"
-                placeholder="Image URL (optional)"
-                value={formData.imageUrl}
-                onChange={handleChange}
+            <div className="col-md-4">
+              <label className="form-label">Cover Image URL (optional)</label>
+              <div className="d-flex gap-2">
+                <input
+                  name="imageUrl"
+                  className="form-control"
+                  placeholder="Auto-fetched or paste URL"
+                  value={formData.imageUrl ?? ""}
+                  onChange={handleChange}
+                />
+                {formData.category === "Movies" && (
+                  <button
+                    type="button"
+                    className="btn btn-outline-primary flex-shrink-0"
+                    onClick={handleFetchMoviePoster}
+                    disabled={fetchingPoster}
+                  >
+                    {fetchingPoster ? "Fetching..." : "Fetch Poster"}
+                  </button>
+                )}
+              </div>
+              {posterNotice && (
+                <p className="small text-muted mt-1 mb-0">{posterNotice}</p>
+              )}
+            </div>
+
+            <div className="col-12">
+              <EventCoverStudio
+                title={formData.title}
+                category={formData.category}
+                venue={formData.venue}
+                currentImageUrl={formData.imageUrl}
+                onApplyImage={(url) =>
+                  setFormData((prev) => ({ ...prev, imageUrl: url ?? "" }))
+                }
               />
             </div>
-            {formData.category === "Movies" ||
-            formData.category === "Plays" ||
-            formData.category === "Shows" ||
-            formData.category === "Activities" ? (
-              <div className="col-12 mb-2">
+
+            {formData.category !== "Resorts & Hotels" ? (
+              <div key="add-showtimes" className="col-12">
+                <label className="form-label">Showtimes (comma separated)</label>
                 <input
                   name="showtimes"
                   className="form-control"
-                  placeholder="Showtimes (comma separated, e.g., 10:00, 13:00)"
-                  value={formData.showtimes}
+                  placeholder="10:00, 13:00, 19:00"
+                  value={formData.showtimes ?? ""}
                   onChange={handleChange}
                 />
               </div>
-            ) : null}
-            {formData.category === "Resorts & Hotels" ? (
+            ) : (
               <>
-                <div className="col-12 mb-2">
+                <div key="add-roomTypes" className="col-md-6">
+                  <label className="form-label">Room Types (comma separated)</label>
                   <input
                     name="roomTypes"
                     className="form-control"
-                    placeholder="Room types (comma separated, e.g., Standard, Deluxe, Suite)"
-                    value={formData.roomTypes}
+                    placeholder="Standard, Deluxe, Suite"
+                    value={formData.roomTypes ?? ""}
                     onChange={handleChange}
                   />
                 </div>
-                <div className="col-12 mb-2">
+                <div key="add-facilities" className="col-md-6">
+                  <label className="form-label">Facilities (comma separated)</label>
                   <input
                     name="facilities"
                     className="form-control"
-                    placeholder="Facilities (comma separated, e.g., Pool, Spa)"
-                    value={formData.facilities}
+                    placeholder="Pool, Spa, Fine Dining"
+                    value={formData.facilities ?? ""}
                     onChange={handleChange}
                   />
                 </div>
               </>
-            ) : null}
+            )}
           </div>
-          <button type="submit" className="btn btn-primary">
-            Add Event
-          </button>
+
+          <div className="d-flex gap-2 mt-4">
+            <button type="submit" className="btn btn-primary">
+              Publish Listing
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline-secondary"
+              onClick={() => navigate("/admin")}
+            >
+              Cancel
+            </button>
+          </div>
         </form>
       </div>
     </div>

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate, Link } from "react-router";
+import { Eye, EyeOff } from "lucide-react";
 import { useAuth } from "../Context/AuthContext";
 import { useToast } from "../Context/ToastContext";
 
@@ -21,49 +22,64 @@ function Login() {
   };
 
   return (
-    <div className="row justify-content-center">
+    <div className="row justify-content-center hp-auth-wrap">
       <div className="col-md-5">
-        <h2 className="mb-3">Login</h2>
-        <form onSubmit={handleSubmit}>
-          <div className="mb-3">
-            <input
-              type="email"
-              className="form-control"
-              placeholder="Email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
-          </div>
-          <div className="mb-3 position-relative">
-            <input
-              type={showPassword ? "text" : "password"}
-              className="form-control"
-              placeholder="Password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              style={{ paddingRight: "40px" }}
-            />
-            <button
-              type="button"
-              className="btn btn-link position-absolute top-0 end-0 h-100 px-3"
-              onClick={() => setShowPassword(!showPassword)}
-              style={{ border: "none", background: "none", color: "#6c757d" }}
-            >
-              {showPassword ? "🙈" : "👁️"}
+        <div className="hp-auth-card">
+          <p className="hp-hero-eyebrow">Horizon Pass Account</p>
+          <h2 className="hp-auth-title">Welcome back</h2>
+          <p className="text-muted mb-4">
+            Sign in to book tickets, select seats, and manage your stays.
+          </p>
+
+          <form onSubmit={handleSubmit}>
+            <div className="mb-3">
+              <label className="form-label">Email address</label>
+              <input
+                type="email"
+                className="form-control"
+                placeholder="you@horizon.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
+            </div>
+            <div className="mb-3">
+              <label className="form-label">Password</label>
+              <div className="position-relative">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  className="form-control hp-pw-input"
+                  placeholder="Enter your password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                />
+                <button
+                  type="button"
+                  className="hp-pw-toggle"
+                  onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                >
+                  {showPassword ? (
+                    <EyeOff size={16} strokeWidth={1.8} />
+                  ) : (
+                    <Eye size={16} strokeWidth={1.8} />
+                  )}
+                </button>
+              </div>
+            </div>
+            <button type="submit" className="btn btn-primary w-100 py-2">
+              Sign in
             </button>
-          </div>
-          <button type="submit" className="btn btn-primary w-100">
-            Login
-          </button>
-        </form>
-        <p className="mt-2">
-          Demo: user@horizon.com / user123 or admin@horizon.com / admin123
-        </p>
-        <p className="mt-3 text-center">
-          Don't have an account? <Link to="/register">Register</Link>
-        </p>
+          </form>
+
+          <p className="hp-demo-note mt-3 mb-0">
+            Demo: user@horizon.com / user123 · admin@horizon.com / admin123
+          </p>
+          <p className="mt-3 mb-0 text-center text-muted">
+            New to Horizon Pass? <Link to="/register">Create account</Link>
+          </p>
+        </div>
       </div>
     </div>
   );

@@ -1,4 +1,5 @@
 import { RouterProvider } from "react-router";
+import { MotionConfig } from "motion/react";
 import router from "./Router";
 import { AuthProvider } from "./Context/AuthContext";
 import { BookingProvider } from "./Context/BookingContext";
@@ -10,21 +11,23 @@ import { ReviewProvider } from "./Context/ReviewContext";
 
 function App() {
   return (
-    <ThemeProvider>
-      <ToastProvider>
-        <AuthProvider>
-          <EventProvider>
-            <BookingProvider>
-              <WishlistProvider>
-                <ReviewProvider>
-                  <RouterProvider router={router} />
-                </ReviewProvider>
-              </WishlistProvider>
-            </BookingProvider>
-          </EventProvider>
-        </AuthProvider>
-      </ToastProvider>
-    </ThemeProvider>
+    <MotionConfig reducedMotion="user">
+      <ThemeProvider>
+        <ToastProvider>
+          <AuthProvider>
+            <EventProvider>
+              <BookingProvider>
+                <WishlistProvider>
+                  <ReviewProvider>
+                    <RouterProvider router={router} />
+                  </ReviewProvider>
+                </WishlistProvider>
+              </BookingProvider>
+            </EventProvider>
+          </AuthProvider>
+        </ToastProvider>
+      </ThemeProvider>
+    </MotionConfig>
   );
 }
 

@@ -1,6 +1,22 @@
 import { useState, useMemo } from "react";
 import { useLocation, useNavigate } from "react-router";
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  CreditCard,
+  Minus,
+  Plus,
+  ShieldCheck,
+  Smartphone,
+  Tag,
+  UtensilsCrossed,
+  Wallet,
+} from "lucide-react";
 import { findCoupon, calculateDiscount } from "../Data/mockCoupons";
+import { getMenuForBooking } from "../Data/mockFoodMenu";
+import { handleImageError } from "../Data/eventImages";
 
 const MERCHANT_UPI_ID = "9987645607@fam";
 const MERCHANT_NAME = "Horizon Pass";
@@ -14,10 +30,14 @@ function Checkout() {
   const [paymentMethod, setPaymentMethod] = useState("credit");
   const [isProcessing, setIsProcessing] = useState(false);
 
+  // Category-specific food & hospitality add-ons selected inline during Checkout Step 1
+  const [selectedAddOns, setSelectedAddOns] = useState([]);
+
   const [cardNumber, setCardNumber] = useState("");
   const [expiry, setExpiry] = useState("");
   const [cvv, setCvv] = useState("");
   const [cardName, setCardName] = useState("");
+  const [agreedToTerms, setAgreedToTerms] = useState(false);
 
   const [errors, setErrors] = useState({});
 
@@ -25,38 +45,95 @@ function Checkout() {
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [couponMessage, setCouponMessage] = useState(null);
 
-  const subtotal = bookingData?.totalPrice ?? 0;
+  const addOnMenu = useMemo(
+    () => getMenuForBooking(bookingData),
+    [bookingData],
+  );
+
+  const ticketSubtotal = bookingData?.totalPrice ?? 0;
   const quantity = bookingData?.quantity ?? 0;
+
+  const addOnsTotal = useMemo(
+    () =>
+      selectedAddOns.reduce(
+        (sum, item) => sum + item.price * item.quantity,
+        0,
+      ),
+    [selectedAddOns],
+  );
+
+  const subtotal = ticketSubtotal + addOnsTotal;
   const discount = calculateDiscount(appliedCoupon, subtotal, quantity);
   const finalTotal = Math.max(0, subtotal - discount);
 
-  // The booking used everywhere below, with the coupon applied
   const booking = bookingData
     ? {
         ...bookingData,
+        ticketSubtotal,
+        addOnsTotal,
         totalPrice: finalTotal,
         discount,
         couponCode: appliedCoupon?.code ?? null,
+        initialFoodOrder:
+          selectedAddOns.length > 0
+            ? {
+                items: selectedAddOns,
+                total: addOnsTotal,
+                orderDate: new Date().toISOString(),
+                status: "paid",
+                paymentMethod,
+              }
+            : null,
       }
     : null;
 
   const upiQrUrl = useMemo(() => {
     if (paymentMethod === "upi" && finalTotal > 0) {
       const amount = finalTotal.toFixed(2);
-      const upiString = `upi://pay?pa=${MERCHANT_UPI_ID}&pn=${encodeURIComponent(MERCHANT_NAME)}&am=${amount}&cu=INR`;
-      return `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(upiString)}`;
+      const upiString = `upi://pay?pa=${MERCHANT_UPI_ID}&pn=${encodeURIComponent(
+        MERCHANT_NAME,
+      )}&am=${amount}&cu=INR`;
+      return `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(
+        upiString,
+      )}`;
     }
     return "";
   }, [paymentMethod, finalTotal]);
 
+  const toggleAddOn = (item) => {
+    setSelectedAddOns((prev) =>
+      prev.some((a) => a.id === item.id)
+        ? prev.filter((a) => a.id !== item.id)
+        : [...prev, { ...item, quantity: 1 }],
+    );
+  };
+
+  const updateAddOnQty = (itemId, nextQty) => {
+    const safeQty = Number.isFinite(nextQty)
+      ? Math.min(20, Math.max(1, nextQty))
+      : 1;
+    setSelectedAddOns((prev) =>
+      prev.map((item) =>
+        item.id === itemId ? { ...item, quantity: safeQty } : item,
+      ),
+    );
+  };
+
   if (!bookingData) {
     return (
       <div className="checkout-error">
-        <div className="error-content">
-          <h3>⚠️ No booking data found</h3>
-          <p>Please go back and select an event to book.</p>
-          <button className="btn btn-primary" onClick={() => navigate("/")}>
-            Go to Home
+        <div className="error-content hp-empty-panel">
+          <AlertCircle size={32} strokeWidth={1.5} className="hp-empty-icon" />
+          <h3>No booking selected</h3>
+          <p className="text-muted">
+            Choose an event or getaway first to start checkout.
+          </p>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => navigate("/")}
+          >
+            Explore Horizon Pass
           </button>
         </div>
       </div>
@@ -70,14 +147,14 @@ function Checkout() {
     const coupon = findCoupon(code);
     if (!coupon) {
       setAppliedCoupon(null);
-      setCouponMessage({ type: "err", text: "That code isn't valid." });
+      setCouponMessage({ type: "err", text: "That coupon code isn't valid." });
       return;
     }
     if (quantity < coupon.minTickets) {
       setAppliedCoupon(null);
       setCouponMessage({
         type: "err",
-        text: `${coupon.code} needs at least ${coupon.minTickets} tickets.`,
+        text: `${coupon.code} requires at least ${coupon.minTickets} tickets.`,
       });
       return;
     }
@@ -115,8 +192,9 @@ function Checkout() {
       const currentYear = currentDate.getFullYear() % 100;
       const currentMonth = currentDate.getMonth() + 1;
       if (
-        parseInt(year) < currentYear ||
-        (parseInt(year) === currentYear && parseInt(month) < currentMonth)
+        parseInt(year, 10) < currentYear ||
+        (parseInt(year, 10) === currentYear &&
+          parseInt(month, 10) < currentMonth)
       ) {
         newErrors.expiry = "Card is expired";
       }
@@ -150,6 +228,13 @@ function Checkout() {
 
   const handlePayment = () => {
     if (isProcessing) return;
+    if (!agreedToTerms) {
+      setErrors({
+        terms: "Please accept the terms and cancellation policy to continue.",
+      });
+      return;
+    }
+    setErrors({});
     setIsProcessing(true);
 
     setTimeout(() => {
@@ -159,7 +244,7 @@ function Checkout() {
           paymentId: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
         },
       });
-    }, 2000);
+    }, 1200);
   };
 
   const handlePaymentMethodChange = (method) => {
@@ -168,54 +253,89 @@ function Checkout() {
   };
 
   const steps = [
-    { number: 1, title: "Order Summary" },
-    { number: 2, title: "Payment" },
-    { number: 3, title: "Confirm" },
+    { number: 1, label: "01", title: "Review & Add-Ons" },
+    { number: 2, label: "02", title: "Payment" },
+    { number: 3, label: "03", title: "Confirm" },
   ];
 
   const paymentLabel =
     paymentMethod === "credit"
-      ? "Credit/Debit Card"
+      ? "Credit / Debit Card"
       : paymentMethod === "upi"
-        ? "UPI"
+        ? "UPI Payment"
         : "PayPal";
 
   return (
-    <div className="checkout-page">
-      <div className="checkout-header">
-        <h1>Checkout</h1>
-        <div className="progress-steps">
-          {steps.map((step) => (
-            <div
-              key={step.number}
-              className={`step ${currentStep >= step.number ? "active" : ""} ${currentStep === step.number ? "current" : ""}`}
-            >
-              <div className="step-number">{step.number}</div>
-              <div className="step-title">{step.title}</div>
-            </div>
-          ))}
+    <div className="checkout-page hp-checkout-page">
+      <div className="hp-checkout-header">
+        <div>
+          <span className="hp-section-kicker">Horizon Pass Checkout</span>
+          <h1>Complete your booking</h1>
         </div>
+
+        {/* Guided 3-step Progress Rail */}
+        <ol className="hp-step-rail" aria-label="Checkout progress">
+          {steps.map((step, idx) => {
+            const isComplete = currentStep > step.number;
+            const isCurrent = currentStep === step.number;
+            return (
+              <li
+                key={step.number}
+                className={`hp-step-item ${isComplete ? "is-complete" : ""} ${
+                  isCurrent ? "is-current" : ""
+                }`}
+              >
+                <button
+                  type="button"
+                  className="hp-step-btn"
+                  disabled={!isComplete}
+                  onClick={() => isComplete && setCurrentStep(step.number)}
+                >
+                  <span className="hp-step-circle hp-tabular">
+                    {isComplete ? (
+                      <Check size={14} strokeWidth={2.4} />
+                    ) : (
+                      step.label
+                    )}
+                  </span>
+                  <span className="hp-step-title">{step.title}</span>
+                </button>
+                {idx < steps.length - 1 && (
+                  <span className="hp-step-connector" aria-hidden="true" />
+                )}
+              </li>
+            );
+          })}
+        </ol>
       </div>
 
       <div className="checkout-content">
         <div className="checkout-main">
-          {/* Step 1: Order summary and coupon */}
+          {/* Step 1: Order summary, Category Add-Ons, and Promo */}
           {currentStep === 1 && (
-            <div className="checkout-card">
-              <h2>Order Summary</h2>
+            <div className="checkout-card hp-checkout-card">
+              <div className="hp-card-step-head">
+                <span className="hp-step-tag hp-tabular">Step 1 of 3</span>
+                <h2>Review your order & optional add-ons</h2>
+              </div>
+
               <div className="order-summary">
                 <div className="order-item">
                   <img
                     src={booking.imageUrl}
                     alt={booking.title}
                     className="order-image"
+                    referrerPolicy="no-referrer"
+                    onError={(e) =>
+                      handleImageError(e, booking.title, booking.category)
+                    }
                   />
                   <div className="order-details">
                     <h3>{booking.title}</h3>
                     <p className="order-meta">
-                      {booking.venue} • {booking.date} • {booking.time}
+                      {booking.venue} · {booking.date} · {booking.time}
                     </p>
-                    <div className="order-specs">
+                    <div className="order-specs hp-tabular">
                       <span className="spec-item">
                         <strong>Tier:</strong> {booking.tier}
                       </span>
@@ -231,18 +351,117 @@ function Checkout() {
                   </div>
                 </div>
 
+                {/* Category-Specific Food & Hospitality Add-Ons */}
+                <div className="hp-checkout-addons">
+                  <div className="hp-checkout-addons-head">
+                    <div>
+                      <span className="hp-section-kicker">
+                        Optional · {addOnMenu.heading}
+                      </span>
+                      <h3 className="hp-checkout-addons-title">
+                        <UtensilsCrossed
+                          size={16}
+                          strokeWidth={1.8}
+                          aria-hidden="true"
+                        />
+                        <span>Pre-order food & experience add-ons</span>
+                      </h3>
+                      <p className="text-muted small mb-0">
+                        {addOnMenu.subtitle}
+                      </p>
+                    </div>
+                    {selectedAddOns.length > 0 && (
+                      <span className="hp-addons-running hp-tabular">
+                        +${addOnsTotal.toFixed(2)} added
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="hp-food-grid">
+                    {addOnMenu.items.map((item) => {
+                      const picked = selectedAddOns.find(
+                        (a) => a.id === item.id,
+                      );
+                      const isChecked = Boolean(picked);
+                      return (
+                        <div
+                          key={item.id}
+                          className={`hp-food-card ${
+                            isChecked ? "is-selected" : ""
+                          }`}
+                        >
+                          <label className="hp-food-card-main">
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={() => toggleAddOn(item)}
+                              className="form-check-input mt-0"
+                            />
+                            <div className="hp-food-info">
+                              <span className="hp-food-cat">
+                                {item.category}
+                              </span>
+                              <strong className="hp-food-name">
+                                {item.name}
+                              </strong>
+                            </div>
+                            <span className="hp-food-price hp-tabular">
+                              ${item.price}
+                            </span>
+                          </label>
+
+                          {picked && (
+                            <div className="hp-food-qty">
+                              <span className="small text-muted">Qty</span>
+                              <div className="hp-food-stepper">
+                                <button
+                                  type="button"
+                                  className="hp-stepper-btn"
+                                  onClick={() =>
+                                    updateAddOnQty(item.id, picked.quantity - 1)
+                                  }
+                                  aria-label={`Decrease ${item.name} quantity`}
+                                >
+                                  <Minus size={13} />
+                                </button>
+                                <span className="hp-stepper-count hp-tabular">
+                                  {picked.quantity}
+                                </span>
+                                <button
+                                  type="button"
+                                  className="hp-stepper-btn"
+                                  onClick={() =>
+                                    updateAddOnQty(item.id, picked.quantity + 1)
+                                  }
+                                  aria-label={`Increase ${item.name} quantity`}
+                                >
+                                  <Plus size={13} />
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 <div className="coupon-box">
-                  <label className="form-label" htmlFor="coupon">
-                    Coupon code
+                  <label
+                    className="form-label hp-coupon-label"
+                    htmlFor="coupon"
+                  >
+                    <Tag size={14} strokeWidth={1.8} aria-hidden="true" />
+                    <span>Promo code</span>
                   </label>
                   <div className="coupon-row">
                     <input
                       id="coupon"
                       type="text"
                       className="form-control"
-                      placeholder="Enter a code"
-                      value={couponInput}
-                      onChange={(e) => setCouponInput(e.target.value)}
+                      placeholder="Try SAVE10 or WELCOME20"
+                      value={couponInput ?? ""}
+                      onChange={(e) => setCouponInput(e.target.value ?? "")}
                       disabled={!!appliedCoupon}
                     />
                     {appliedCoupon ? (
@@ -270,15 +489,21 @@ function Checkout() {
                   )}
                 </div>
 
-                <div className="order-breakdown">
+                <div className="order-breakdown hp-tabular">
                   <div className="breakdown-row">
-                    <span>Base price</span>
-                    <span>${(subtotal / quantity).toFixed(2)}</span>
+                    <span>
+                      Passes ({quantity}× {booking.tier})
+                    </span>
+                    <span>${ticketSubtotal.toFixed(2)}</span>
                   </div>
-                  <div className="breakdown-row">
-                    <span>Quantity</span>
-                    <span>x{quantity}</span>
-                  </div>
+                  {addOnsTotal > 0 && (
+                    <div className="breakdown-row">
+                      <span>
+                        {addOnMenu.heading} ({selectedAddOns.length})
+                      </span>
+                      <span>${addOnsTotal.toFixed(2)}</span>
+                    </div>
+                  )}
                   {discount > 0 && (
                     <div className="breakdown-row discount">
                       <span>Discount ({appliedCoupon.code})</span>
@@ -300,13 +525,20 @@ function Checkout() {
 
               <div className="checkout-actions">
                 <button
-                  className="btn btn-secondary"
+                  type="button"
+                  className="btn btn-outline-secondary"
                   onClick={() => navigate(-1)}
                 >
+                  <ArrowLeft size={15} className="me-1" aria-hidden="true" />
                   Back
                 </button>
-                <button className="btn btn-primary" onClick={handleNextStep}>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={handleNextStep}
+                >
                   Continue to payment
+                  <ArrowRight size={15} className="ms-1" aria-hidden="true" />
                 </button>
               </div>
             </div>
@@ -314,63 +546,108 @@ function Checkout() {
 
           {/* Step 2: Payment */}
           {currentStep === 2 && (
-            <div className="checkout-card">
-              <h2>Payment Method</h2>
+            <div className="checkout-card hp-checkout-card">
+              <div className="hp-card-step-head">
+                <span className="hp-step-tag hp-tabular">Step 2 of 3</span>
+                <h2>Choose payment method</h2>
+              </div>
 
               <div className="payment-methods">
                 <div
-                  className={`payment-method ${paymentMethod === "credit" ? "active" : ""}`}
+                  role="button"
+                  tabIndex={0}
+                  className={`payment-method ${
+                    paymentMethod === "credit" ? "active" : ""
+                  }`}
                   onClick={() => handlePaymentMethodChange("credit")}
+                  onKeyDown={(e) =>
+                    e.key === "Enter" && handlePaymentMethodChange("credit")
+                  }
                 >
-                  <div className="payment-icon">💳</div>
+                  <div className="payment-icon hp-pay-icon">
+                    <CreditCard size={20} strokeWidth={1.8} />
+                  </div>
                   <div className="payment-info">
                     <strong>Credit / Debit Card</strong>
-                    <p className="text-muted">Pay securely with your card</p>
+                    <p className="text-muted mb-0">
+                      Visa, Mastercard, or Amex
+                    </p>
                   </div>
                   <div className="payment-radio">
                     <input
                       type="radio"
                       name="payment"
+                      value="credit"
                       checked={paymentMethod === "credit"}
+                      onClick={(e) => e.stopPropagation()}
                       onChange={() => handlePaymentMethodChange("credit")}
+                      aria-label="Credit or debit card"
                     />
                   </div>
                 </div>
 
                 <div
-                  className={`payment-method ${paymentMethod === "upi" ? "active" : ""}`}
+                  role="button"
+                  tabIndex={0}
+                  className={`payment-method ${
+                    paymentMethod === "upi" ? "active" : ""
+                  }`}
                   onClick={() => handlePaymentMethodChange("upi")}
+                  onKeyDown={(e) =>
+                    e.key === "Enter" && handlePaymentMethodChange("upi")
+                  }
                 >
-                  <div className="payment-icon">📱</div>
+                  <div className="payment-icon hp-pay-icon">
+                    <Smartphone size={20} strokeWidth={1.8} />
+                  </div>
                   <div className="payment-info">
                     <strong>UPI Payment</strong>
-                    <p className="text-muted">Scan QR code with any UPI app</p>
+                    <p className="text-muted mb-0">
+                      Scan QR code with any UPI app
+                    </p>
                   </div>
                   <div className="payment-radio">
                     <input
                       type="radio"
                       name="payment"
+                      value="upi"
                       checked={paymentMethod === "upi"}
+                      onClick={(e) => e.stopPropagation()}
                       onChange={() => handlePaymentMethodChange("upi")}
+                      aria-label="UPI payment"
                     />
                   </div>
                 </div>
 
                 <div
-                  className={`payment-method ${paymentMethod === "paypal" ? "active" : ""}`}
+                  role="button"
+                  tabIndex={0}
+                  className={`payment-method ${
+                    paymentMethod === "paypal" ? "active" : ""
+                  }`}
                   onClick={() => handlePaymentMethodChange("paypal")}
+                  onKeyDown={(e) =>
+                    e.key === "Enter" && handlePaymentMethodChange("paypal")
+                  }
                 >
-                  <div className="payment-icon">🅿️</div>
+                  <div className="payment-icon hp-pay-icon">
+                    <Wallet size={20} strokeWidth={1.8} />
+                  </div>
                   <div className="payment-info">
                     <strong>PayPal</strong>
-                    <p className="text-muted">Pay with your PayPal account</p>
+                    <p className="text-muted mb-0">
+                      Fast checkout with your PayPal account
+                    </p>
                   </div>
                   <div className="payment-radio">
                     <input
                       type="radio"
                       name="payment"
+                      value="paypal"
                       checked={paymentMethod === "paypal"}
+                      onClick={(e) => e.stopPropagation()}
                       onChange={() => handlePaymentMethodChange("paypal")}
+                      aria-label="PayPal"
                     />
                   </div>
                 </div>
@@ -383,10 +660,12 @@ function Checkout() {
                     <label>Cardholder name</label>
                     <input
                       type="text"
-                      className={`form-control ${errors.cardName ? "is-invalid" : ""}`}
-                      placeholder="Name on card"
-                      value={cardName}
-                      onChange={(e) => setCardName(e.target.value)}
+                      className={`form-control ${
+                        errors.cardName ? "is-invalid" : ""
+                      }`}
+                      placeholder="Full name as printed on card"
+                      value={cardName ?? ""}
+                      onChange={(e) => setCardName(e.target.value ?? "")}
                     />
                     {errors.cardName && (
                       <div className="invalid-feedback">{errors.cardName}</div>
@@ -396,11 +675,13 @@ function Checkout() {
                     <label>Card number</label>
                     <input
                       type="text"
-                      className={`form-control ${errors.cardNumber ? "is-invalid" : ""}`}
+                      className={`form-control hp-tabular ${
+                        errors.cardNumber ? "is-invalid" : ""
+                      }`}
                       placeholder="1234 5678 9012 3456"
-                      value={cardNumber}
+                      value={cardNumber ?? ""}
                       onChange={(e) => {
-                        const value = e.target.value
+                        const value = (e.target.value ?? "")
                           .replace(/\s/g, "")
                           .replace(/(.{4})/g, "$1 ")
                           .trim();
@@ -419,11 +700,16 @@ function Checkout() {
                       <label>Expiry date</label>
                       <input
                         type="text"
-                        className={`form-control ${errors.expiry ? "is-invalid" : ""}`}
+                        className={`form-control hp-tabular ${
+                          errors.expiry ? "is-invalid" : ""
+                        }`}
                         placeholder="MM/YY"
-                        value={expiry}
+                        value={expiry ?? ""}
                         onChange={(e) => {
-                          const value = e.target.value.replace(/\D/g, "");
+                          const value = (e.target.value ?? "").replace(
+                            /\D/g,
+                            "",
+                          );
                           if (value.length >= 2) {
                             setExpiry(
                               value.slice(0, 2) + "/" + value.slice(2, 4),
@@ -442,11 +728,13 @@ function Checkout() {
                       <label>CVV</label>
                       <input
                         type="password"
-                        className={`form-control ${errors.cvv ? "is-invalid" : ""}`}
+                        className={`form-control hp-tabular ${
+                          errors.cvv ? "is-invalid" : ""
+                        }`}
                         placeholder="123"
-                        value={cvv}
+                        value={cvv ?? ""}
                         onChange={(e) =>
-                          setCvv(e.target.value.replace(/\D/g, ""))
+                          setCvv((e.target.value ?? "").replace(/\D/g, ""))
                         }
                         maxLength="3"
                       />
@@ -466,9 +754,10 @@ function Checkout() {
                       src={upiQrUrl}
                       alt="UPI QR code"
                       className="qr-code"
+                      referrerPolicy="no-referrer"
                     />
                   </div>
-                  <div className="upi-info">
+                  <div className="upi-info hp-tabular">
                     <p>
                       <strong>Merchant UPI ID:</strong> {MERCHANT_UPI_ID}
                     </p>
@@ -476,35 +765,33 @@ function Checkout() {
                       <strong>Amount:</strong> ${finalTotal.toFixed(2)}
                     </p>
                   </div>
-                  <div className="alert alert-info">
-                    <small>
-                      <strong>Note:</strong> This QR code is real and will
-                      directly send the payment to your UPI ID when scanned.
-                    </small>
-                  </div>
                 </div>
               )}
 
               {paymentMethod === "paypal" && (
                 <div className="paypal-details">
-                  <div className="alert alert-info">
-                    <p className="mb-0">
-                      You will be redirected to PayPal to complete the payment
-                      securely.
-                    </p>
+                  <div className="alert alert-info mb-0">
+                    You will confirm your PayPal authorization on the next step.
                   </div>
                 </div>
               )}
 
               <div className="checkout-actions">
                 <button
-                  className="btn btn-secondary"
+                  type="button"
+                  className="btn btn-outline-secondary"
                   onClick={() => setCurrentStep(1)}
                 >
+                  <ArrowLeft size={15} className="me-1" aria-hidden="true" />
                   Back
                 </button>
-                <button className="btn btn-primary" onClick={handleNextStep}>
-                  Review order
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={handleNextStep}
+                >
+                  Review & confirm
+                  <ArrowRight size={15} className="ms-1" aria-hidden="true" />
                 </button>
               </div>
             </div>
@@ -512,12 +799,15 @@ function Checkout() {
 
           {/* Step 3: Confirm */}
           {currentStep === 3 && (
-            <div className="checkout-card">
-              <h2>Confirm your order</h2>
+            <div className="checkout-card hp-checkout-card">
+              <div className="hp-card-step-head">
+                <span className="hp-step-tag hp-tabular">Step 3 of 3</span>
+                <h2>Confirm and issue pass</h2>
+              </div>
 
-              <div className="order-confirmation">
+              <div className="order-confirmation hp-tabular">
                 <div className="confirm-item">
-                  <span className="confirm-label">Event</span>
+                  <span className="confirm-label">Experience</span>
                   <span className="confirm-value">{booking.title}</span>
                 </div>
                 <div className="confirm-item">
@@ -527,7 +817,7 @@ function Checkout() {
                 <div className="confirm-item">
                   <span className="confirm-label">Date & time</span>
                   <span className="confirm-value">
-                    {booking.date} at {booking.time}
+                    {booking.date} · {booking.time}
                   </span>
                 </div>
                 <div className="confirm-item">
@@ -537,7 +827,8 @@ function Checkout() {
                 <div className="confirm-item">
                   <span className="confirm-label">Quantity</span>
                   <span className="confirm-value">
-                    {booking.quantity} ticket(s)
+                    {booking.quantity}{" "}
+                    {booking.quantity === 1 ? "pass" : "passes"}
                   </span>
                 </div>
                 {booking.seats?.length > 0 && (
@@ -545,6 +836,17 @@ function Checkout() {
                     <span className="confirm-label">Seats</span>
                     <span className="confirm-value">
                       {booking.seats.join(", ")}
+                    </span>
+                  </div>
+                )}
+                {selectedAddOns.length > 0 && (
+                  <div className="confirm-item">
+                    <span className="confirm-label">{addOnMenu.heading}</span>
+                    <span className="confirm-value">
+                      {selectedAddOns
+                        .map((a) => `${a.quantity}× ${a.name}`)
+                        .join(", ")}{" "}
+                      (${addOnsTotal.toFixed(2)})
                     </span>
                   </div>
                 )}
@@ -563,7 +865,7 @@ function Checkout() {
                   <span className="confirm-value">{paymentLabel}</span>
                 </div>
                 <div className="confirm-item total">
-                  <span className="confirm-label">Total amount</span>
+                  <span className="confirm-label">Total due</span>
                   <span className="confirm-value total-amount">
                     ${finalTotal.toFixed(2)}
                   </span>
@@ -572,32 +874,49 @@ function Checkout() {
 
               <div className="terms-checkbox">
                 <label className="form-check">
-                  <input type="checkbox" required />
+                  <input
+                    type="checkbox"
+                    checked={Boolean(agreedToTerms)}
+                    onChange={(e) => {
+                      setAgreedToTerms(e.target.checked);
+                      if (e.target.checked) setErrors({});
+                    }}
+                  />
                   <span className="form-check-label">
-                    I agree to the Terms & Conditions and Cancellation Policy
+                    I agree to the Horizon Pass Terms & Conditions and
+                    Cancellation Policy.
                   </span>
                 </label>
+                {errors.terms && (
+                  <p className="hp-inline-notice is-error mt-2 mb-0">
+                    <AlertCircle size={14} aria-hidden="true" />
+                    <span>{errors.terms}</span>
+                  </p>
+                )}
               </div>
 
               <div className="checkout-actions">
                 <button
-                  className="btn btn-secondary"
+                  type="button"
+                  className="btn btn-outline-secondary"
                   onClick={() => setCurrentStep(2)}
                 >
+                  <ArrowLeft size={15} className="me-1" aria-hidden="true" />
                   Back
                 </button>
                 <button
-                  className="btn btn-success btn-lg"
+                  type="button"
+                  className="btn btn-primary btn-lg"
                   onClick={handlePayment}
                   disabled={isProcessing}
                 >
                   {isProcessing ? (
                     <>
-                      <span className="spinner-border spinner-border-sm me-2"></span>
+                      <span className="spinner-border spinner-border-sm me-2" />
                       Processing...
                     </>
                   ) : (
-                    `Pay $${finalTotal.toFixed(2)}`
+                    `Confirm & Pay $${finalTotal.toFixed(2)}`
                   )}
                 </button>
               </div>
@@ -605,7 +924,8 @@ function Checkout() {
           )}
         </div>
 
-        <div className="checkout-sidebar">
+        {/* Sticky Order Summary Sidebar */}
+        <aside className="checkout-sidebar">
           <div className="sidebar-card">
             <h3>Order summary</h3>
             <div className="sidebar-item">
@@ -613,19 +933,29 @@ function Checkout() {
                 src={booking.imageUrl}
                 alt={booking.title}
                 className="sidebar-image"
+                referrerPolicy="no-referrer"
+                onError={(e) =>
+                  handleImageError(e, booking.title, booking.category)
+                }
               />
               <div className="sidebar-details">
                 <strong>{booking.title}</strong>
                 <p className="text-muted mb-0">{booking.venue}</p>
               </div>
             </div>
-            <div className="sidebar-breakdown">
+            <div className="sidebar-breakdown hp-tabular">
               <div className="breakdown-row">
                 <span>
-                  {booking.quantity}x {booking.tier}
+                  {booking.quantity}× {booking.tier}
                 </span>
-                <span>${subtotal.toFixed(2)}</span>
+                <span>${ticketSubtotal.toFixed(2)}</span>
               </div>
+              {addOnsTotal > 0 && (
+                <div className="breakdown-row">
+                  <span>Add-Ons ({selectedAddOns.length})</span>
+                  <span>${addOnsTotal.toFixed(2)}</span>
+                </div>
+              )}
               {discount > 0 && (
                 <div className="breakdown-row discount">
                   <span>Discount</span>
@@ -644,13 +974,16 @@ function Checkout() {
           </div>
 
           <div className="sidebar-card security-info">
-            <h4>🔒 Secure payment</h4>
+            <h4 className="hp-security-title">
+              <ShieldCheck size={17} strokeWidth={1.8} aria-hidden="true" />
+              <span>Protected checkout</span>
+            </h4>
             <p className="text-muted mb-0">
-              Your payment information is encrypted and secure. We use
-              industry-standard security measures to protect your data.
+              Your passes are issued immediately upon confirmation and stay
+              accessible anytime in your Profile.
             </p>
           </div>
-        </div>
+        </aside>
       </div>
     </div>
   );

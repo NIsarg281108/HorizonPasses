@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate, Link } from "react-router";
+import { Eye, EyeOff } from "lucide-react";
 import { useAuth } from "../Context/AuthContext";
 
 function Register() {
@@ -187,166 +188,195 @@ function Register() {
   };
 
   return (
-    <div className="row justify-content-center">
+    <div className="row justify-content-center hp-auth-wrap">
       <div className="col-md-7 col-lg-6">
-        <h2 className="mb-3">Create Your Account</h2>
-        <p className="text-muted">
-          Join Horizon – Pass to book events, movies, and more.
-        </p>
+        <div className="hp-auth-card">
+          <p className="hp-hero-eyebrow">New Membership</p>
+          <h2 className="hp-auth-title">Create your Horizon Pass</h2>
+          <p className="text-muted mb-4">
+            Book premieres, live performances, workshops, and luxury resorts.
+          </p>
 
-        {showSuccess && (
-          <div className="alert alert-success">
-            Registration successful! Redirecting to login...
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} noValidate>
-          <div className="mb-3">
-            <label className="form-label">Full Name *</label>
-            <input
-              type="text"
-              className={`form-control ${errors.name ? "is-invalid" : ""}`}
-              placeholder="e.g., John Doe"
-              name="name"
-              value={formData.name}
-              onChange={handleChange}
-            />
-            {errors.name && (
-              <div className="invalid-feedback">{errors.name}</div>
-            )}
-          </div>
-
-          <div className="mb-3">
-            <label className="form-label">Phone Number *</label>
-            <input
-              type="tel"
-              className={`form-control ${errors.phone ? "is-invalid" : ""}`}
-              placeholder="10-digit mobile number"
-              name="phone"
-              value={formData.phone}
-              onChange={handleChange}
-              maxLength="10"
-            />
-            {errors.phone && (
-              <div className="invalid-feedback">{errors.phone}</div>
-            )}
-          </div>
-
-          <div className="mb-3">
-            <label className="form-label">Email Address *</label>
-            <input
-              type="email"
-              className={`form-control ${errors.email ? "is-invalid" : ""}`}
-              placeholder="you@example.com"
-              name="email"
-              value={formData.email}
-              onChange={handleChange}
-            />
-            {errors.email && (
-              <div className="invalid-feedback">{errors.email}</div>
-            )}
-          </div>
-
-          <div className="mb-3">
-            <label className="form-label">Date of Birth *</label>
-            <input
-              type="date"
-              className={`form-control ${errors.dob ? "is-invalid" : ""}`}
-              name="dob"
-              value={formData.dob}
-              onChange={handleChange}
-              max={new Date().toISOString().split("T")[0]}
-            />
-            {errors.dob && <div className="invalid-feedback">{errors.dob}</div>}
-            {age !== null && !errors.dob && (
-              <small className="text-muted">Age: {age} years</small>
-            )}
-          </div>
-
-          <div className="mb-3">
-            <label className="form-label">Password *</label>
-            <div className="position-relative">
-              <input
-                type={showPassword ? "text" : "password"}
-                className={`form-control ${errors.password ? "is-invalid" : ""}`}
-                placeholder="Min 8 characters with upper, lower, number, special"
-                name="password"
-                value={formData.password}
-                onChange={handleChange}
-                style={{ paddingRight: "40px" }}
-              />
-              <button
-                type="button"
-                className="btn btn-link position-absolute top-0 end-0 h-100 px-3"
-                onClick={() => setShowPassword(!showPassword)}
-                style={{ border: "none", background: "none", color: "#6c757d" }}
-              >
-                {showPassword ? "🙈" : "👁️"}
-              </button>
+          {showSuccess && (
+            <div className="alert alert-success">
+              Registration successful! Redirecting to login...
             </div>
-            {errors.password && (
-              <div className="invalid-feedback">{errors.password}</div>
-            )}
-            {passwordStrength && !errors.password && (
-              <small
-                className={`text-${passwordStrength === "Strong" ? "success" : passwordStrength === "Medium" ? "warning" : "danger"}`}
-              >
-                Password Strength: {passwordStrength}
-              </small>
-            )}
-          </div>
+          )}
 
-          <div className="mb-3">
-            <label className="form-label">Confirm Password *</label>
-            <div className="position-relative">
+          <form onSubmit={handleSubmit} noValidate>
+            <div className="mb-3">
+              <label className="form-label">Full Name *</label>
               <input
-                type={showConfirmPassword ? "text" : "password"}
-                className={`form-control ${errors.confirmPassword ? "is-invalid" : ""}`}
-                placeholder="Re-enter your password"
-                name="confirmPassword"
-                value={formData.confirmPassword}
+                type="text"
+                className={`form-control ${errors.name ? "is-invalid" : ""}`}
+                placeholder="e.g., John Doe"
+                name="name"
+                value={formData.name}
                 onChange={handleChange}
-                style={{ paddingRight: "40px" }}
               />
-              <button
-                type="button"
-                className="btn btn-link position-absolute top-0 end-0 h-100 px-3"
-                onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                style={{ border: "none", background: "none", color: "#6c757d" }}
-              >
-                {showConfirmPassword ? "🙈" : "👁️"}
-              </button>
+              {errors.name && (
+                <div className="invalid-feedback">{errors.name}</div>
+              )}
             </div>
-            {errors.confirmPassword && (
-              <div className="invalid-feedback">{errors.confirmPassword}</div>
-            )}
-          </div>
 
-          <div className="mb-3 form-check">
-            <input
-              type="checkbox"
-              className={`form-check-input ${errors.agree ? "is-invalid" : ""}`}
-              id="agree"
-              name="agree"
-              checked={formData.agree}
-              onChange={handleChange}
-            />
-            <label className="form-check-label" htmlFor="agree">
-              I agree to the Terms & Conditions and Privacy Policy *
-            </label>
-            {errors.agree && (
-              <div className="invalid-feedback d-block">{errors.agree}</div>
-            )}
-          </div>
+            <div className="mb-3">
+              <label className="form-label">Phone Number *</label>
+              <input
+                type="tel"
+                className={`form-control ${errors.phone ? "is-invalid" : ""}`}
+                placeholder="10-digit mobile number"
+                name="phone"
+                value={formData.phone}
+                onChange={handleChange}
+                maxLength="10"
+              />
+              {errors.phone && (
+                <div className="invalid-feedback">{errors.phone}</div>
+              )}
+            </div>
 
-          <button type="submit" className="btn btn-primary w-100 py-2">
-            Create Account
-          </button>
-        </form>
+            <div className="mb-3">
+              <label className="form-label">Email Address *</label>
+              <input
+                type="email"
+                className={`form-control ${errors.email ? "is-invalid" : ""}`}
+                placeholder="you@example.com"
+                name="email"
+                value={formData.email}
+                onChange={handleChange}
+              />
+              {errors.email && (
+                <div className="invalid-feedback">{errors.email}</div>
+              )}
+            </div>
 
-        <p className="mt-3 text-center">
-          Already have an account? <Link to="/login">Login</Link>
-        </p>
+            <div className="mb-3">
+              <label className="form-label">Date of Birth *</label>
+              <input
+                type="date"
+                className={`form-control ${errors.dob ? "is-invalid" : ""}`}
+                name="dob"
+                value={formData.dob}
+                onChange={handleChange}
+                max={new Date().toISOString().split("T")[0]}
+              />
+              {errors.dob && (
+                <div className="invalid-feedback">{errors.dob}</div>
+              )}
+              {age !== null && !errors.dob && (
+                <small className="text-muted">Age: {age} years</small>
+              )}
+            </div>
+
+            <div className="mb-3">
+              <label className="form-label">Password *</label>
+              <div className="position-relative">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  className={`form-control hp-pw-input ${
+                    errors.password ? "is-invalid" : ""
+                  }`}
+                  placeholder="Min 8 characters with upper, lower, number, special"
+                  name="password"
+                  value={formData.password}
+                  onChange={handleChange}
+                />
+                <button
+                  type="button"
+                  className="hp-pw-toggle"
+                  onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                >
+                  {showPassword ? (
+                    <EyeOff size={16} strokeWidth={1.8} />
+                  ) : (
+                    <Eye size={16} strokeWidth={1.8} />
+                  )}
+                </button>
+              </div>
+              {errors.password && (
+                <div className="invalid-feedback d-block">
+                  {errors.password}
+                </div>
+              )}
+              {passwordStrength && !errors.password && (
+                <small
+                  className={`text-${
+                    passwordStrength === "Strong"
+                      ? "success"
+                      : passwordStrength === "Medium"
+                        ? "warning"
+                        : "danger"
+                  }`}
+                >
+                  Password Strength: {passwordStrength}
+                </small>
+              )}
+            </div>
+
+            <div className="mb-3">
+              <label className="form-label">Confirm Password *</label>
+              <div className="position-relative">
+                <input
+                  type={showConfirmPassword ? "text" : "password"}
+                  className={`form-control hp-pw-input ${
+                    errors.confirmPassword ? "is-invalid" : ""
+                  }`}
+                  placeholder="Re-enter your password"
+                  name="confirmPassword"
+                  value={formData.confirmPassword}
+                  onChange={handleChange}
+                />
+                <button
+                  type="button"
+                  className="hp-pw-toggle"
+                  onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                  aria-label={
+                    showConfirmPassword
+                      ? "Hide confirm password"
+                      : "Show confirm password"
+                  }
+                >
+                  {showConfirmPassword ? (
+                    <EyeOff size={16} strokeWidth={1.8} />
+                  ) : (
+                    <Eye size={16} strokeWidth={1.8} />
+                  )}
+                </button>
+              </div>
+              {errors.confirmPassword && (
+                <div className="invalid-feedback d-block">
+                  {errors.confirmPassword}
+                </div>
+              )}
+            </div>
+
+            <div className="mb-3 form-check">
+              <input
+                type="checkbox"
+                className={`form-check-input ${errors.agree ? "is-invalid" : ""}`}
+                id="agree"
+                name="agree"
+                checked={formData.agree}
+                onChange={handleChange}
+              />
+              <label className="form-check-label" htmlFor="agree">
+                I agree to the Terms & Conditions and Privacy Policy *
+              </label>
+              {errors.agree && (
+                <div className="invalid-feedback d-block">{errors.agree}</div>
+              )}
+            </div>
+
+            <button type="submit" className="btn btn-primary w-100 py-2">
+              Create Account
+            </button>
+          </form>
+
+          <p className="mt-3 mb-0 text-center text-muted">
+            Already have an account? <Link to="/login">Sign in</Link>
+          </p>
+        </div>
       </div>
     </div>
   );

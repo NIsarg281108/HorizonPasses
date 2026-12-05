@@ -3,14 +3,15 @@ import { Navigate } from "react-router";
 import { useAuth } from "../../Context/AuthContext";
 
 function ProtectedRoute({ children, role }) {
-  const { user } = useAuth();
+  const { user, justLoggedOut } = useAuth();
 
   if (!user) {
-    return <Navigate to="/login" />;
+    // Immediately return to Home on explicit logout; otherwise require sign-in
+    return <Navigate to={justLoggedOut ? "/" : "/login"} replace />;
   }
 
   if (role && user.role !== role) {
-    return <Navigate to="/" />;
+    return <Navigate to="/" replace />;
   }
 
   return children;
