@@ -1,0 +1,91 @@
+package com.horizonpass.event;
+
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/events")
+public class EventController {
+
+    private final EventRepository repo;
+    private final TmdbEnrichmentService tmdbEnrichmentService;
+
+    public EventController(EventRepository repo, TmdbEnrichmentService tmdbEnrichmentService) {
+        this.repo = repo;
+        this.tmdbEnrichmentService = tmdbEnrichmentService;
+    }
+
+    @GetMapping
+    public List<Event> list(@RequestParam(required = false) String category) {
+        if (category != null && !category.isBlank()) {
+            return repo.findByCategoryIgnoreCase(category);
+        }
+        return repo.findAll();
+    }
+
+    @GetMapping("/{id}")
+    public Event one(@PathVariable Long id) {
+        return repo.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasRole('ADMIN')")
+    public Event create(@Valid @RequestBody Event body) {
+        if (body.getAvailableTickets() == null && body.getTotalTickets() != null) {
+            body.setAvailableTickets(body.getTotalTickets());
+        }
+        // Auto-fetch TMDB poster + trailer for Movies when missing
+        if ("Movies".equalsIgnoreCase(body.getCategory())) {
+            tmdbEnrichmentService.enrichMovie(body);
+        }
+        return repo.save(body);
+    }
+
+    @PutMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public Event update(@PathVariable Long id, @Valid @RequestBody Event body) {
+        Event existing = repo.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
+
+        existing.setTitle(body.getTitle());
+        existing.setCategory(body.getCategory());
+        existing.setDescription(body.getDescription());
+        existing.setDate(body.getDate());
+        existing.setTime(body.getTime());
+        existing.setVenue(body.getVenue());
+        existing.setPrice(body.getPrice());
+        existing.setTotalTickets(body.getTotalTickets());
+        existing.setAvailableTickets(body.getAvailableTickets());
+        existing.setImageUrl(body.getImageUrl());
+        existing.setTrailerUrl(body.getTrailerUrl());
+        existing.setTmdbId(body.getTmdbId());
+        existing.setShowtimes(body.getShowtimes());
+        existing.setRoomTypes(body.getRoomTypes());
+        existing.setFacilities(body.getFacilities());
+
+        if ("Movies".equalsIgnoreCase(existing.getCategory())
+                && (existing.getImageUrl() == null || existing.getImageUrl().isBlank()
+                || existing.getTrailerUrl() == null || existing.getTrailerUrl().isBlank())) {
+            tmdbEnrichmentService.enrichMovie(existing);
+        }
+
+        return repo.save(existing);
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasRole('ADMIN')")
+    public void delete(@PathVariable Long id) {
+        if (!repo.existsById(id)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found");
+        }
+        repo.deleteById(id);
+    }
+}

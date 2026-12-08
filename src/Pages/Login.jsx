@@ -9,17 +9,26 @@ function Login() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const { login } = useAuth();
-  const { showToast } = useToast();
+  const { setError } = useToast();
   const navigate = useNavigate();
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (login(email, password)) {
-      navigate("/");
-    } else {
-      showToast("Invalid credentials", "danger");
-    }
-  };
+  // const handleSubmit = (e) => {
+  //   e.preventDefault();
+  //   if (login(email, password)) {
+  //     navigate("/");
+  //   } else {
+  //     showToast("Invalid credentials", "danger");
+  //   }
+  // };
+  const handleSubmit = async (e) => {
+  e.preventDefault();
+  try {
+    await login(email, password);
+    navigate("/");
+  } catch (err) {
+    setError(err.message || "Login failed");
+  }
+};
 
   return (
     <div className="row justify-content-center hp-auth-wrap">

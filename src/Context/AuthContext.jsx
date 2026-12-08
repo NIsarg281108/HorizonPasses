@@ -1,134 +1,102 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useContext, useState, useEffect } from "react";
-import { mockUsers } from "../Data/mockUsers";
+import { createContext, useContext, useState, useEffect, useCallback } from "react";
+import { authApi, getStoredUser, getToken, saveSession, clearSession } from "../Services/api";
 
-const AuthContext = createContext();
-
-const loadRegisteredUsers = () => {
-  const stored = localStorage.getItem("horizon_registered_users");
-  if (stored) {
-    try {
-      return JSON.parse(stored);
-    } catch {
-      return [];
-    }
-  }
-  return [];
-};
-
-const loadStoredUser = () => {
-  try {
-    const storedUser = localStorage.getItem("horizon_user");
-    return storedUser ? JSON.parse(storedUser) : null;
-  } catch {
-    localStorage.removeItem("horizon_user");
-    return null;
-  }
-};
+const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(loadStoredUser);
+  const [user, setUser] = useState(() => getStoredUser());
+  const [loading, setLoading] = useState(true);
   const [justLoggedOut, setJustLoggedOut] = useState(false);
-  const [registeredUsers, setRegisteredUsers] = useState(loadRegisteredUsers);
+  // Keep for admin dashboard compatibility (empty when using real API)
+  const [registeredUsers, setRegisteredUsers] = useState([]);
 
+  // On mount: if we have a token, verify with backend
   useEffect(() => {
-    localStorage.setItem(
-      "horizon_registered_users",
-      JSON.stringify(registeredUsers),
-    );
-  }, [registeredUsers]);
-
-  const login = (email, password) => {
-    const allUsers = [...mockUsers, ...registeredUsers];
-    const found = allUsers.find(
-      (u) => u.email === email && u.password === password,
-    );
-    if (found) {
-      setJustLoggedOut(false);
-      setUser(found);
-      localStorage.setItem("horizon_user", JSON.stringify(found));
-      return true;
+    let cancelled = false;
+    async function restore() {
+      const token = getToken();
+      if (!token) {
+        setLoading(false);
+        return;
+      }
+      try {
+        const me = await authApi.me();
+        if (!cancelled) {
+          setUser(me);
+          saveSession(token, me);
+        }
+      } catch {
+        if (!cancelled) {
+          clearSession();
+          setUser(null);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
     }
-    return false;
-  };
-
-  const register = (userData) => {
-    const exists = [...mockUsers, ...registeredUsers].some(
-      (u) => u.email === userData.email,
-    );
-    if (exists) {
-      return { success: false, message: "Email already registered" };
-    }
-
-    const newUser = {
-      id: Date.now().toString(),
-      role: "user",
-      ...userData,
+    restore();
+    return () => {
+      cancelled = true;
     };
+  }, []);
 
-    setRegisteredUsers((prev) => [...prev, newUser]);
-    return { success: true };
-  };
+  const login = useCallback(async (email, password) => {
+    setJustLoggedOut(false);
+    const data = await authApi.login(email, password);
+    // Backend returns { token, user }
+    saveSession(data.token, data.user);
+    setUser(data.user);
+    return data.user;
+  }, []);
 
-  const deleteUser = (userId) => {
-    setRegisteredUsers((prev) => prev.filter((u) => u.id !== userId));
-  };
+  const register = useCallback(async ({ name, email, password, phone, age }) => {
+    setJustLoggedOut(false);
+    const data = await authApi.register({ name, email, password, phone, age });
+    saveSession(data.token, data.user);
+    setUser(data.user);
+    return data.user;
+  }, []);
 
-  const updateUser = (updatedData) => {
-    if (!user) return;
-    const updatedUser = { ...user, ...updatedData };
-    setUser(updatedUser);
-    localStorage.setItem("horizon_user", JSON.stringify(updatedUser));
-
-    if (
-      user.role === "user" &&
-      registeredUsers.some((u) => u.id === user.id)
-    ) {
-      setRegisteredUsers((prev) =>
-        prev.map((u) => (u.id === user.id ? updatedUser : u)),
-      );
-    }
-  };
-
-  const promoteUser = (userId) => {
-    setRegisteredUsers((prev) =>
-      prev.map((u) => (u.id === userId ? { ...u, role: "admin" } : u)),
-    );
-    if (user && user.id === userId) {
-      setUser((prev) => ({ ...prev, role: "admin" }));
-      localStorage.setItem(
-        "horizon_user",
-        JSON.stringify({ ...user, role: "admin" }),
-      );
-    }
-  };
-
-  const logout = () => {
-    setJustLoggedOut(true);
+  const logout = useCallback(() => {
+    clearSession();
     setUser(null);
-    localStorage.removeItem("horizon_user");
-    sessionStorage.removeItem("horizon_user");
+    setJustLoggedOut(true);
+  }, []);
+
+  const updateUser = useCallback((patch) => {
+    setUser((prev) => {
+      if (!prev) return prev;
+      const next = { ...prev, ...patch };
+      const token = getToken();
+      if (token) saveSession(token, next);
+      return next;
+    });
+  }, []);
+
+  // Placeholder – real delete would need a backend endpoint
+  const deleteUser = useCallback(async (/* id */) => {
+    logout();
+  }, [logout]);
+
+  const value = {
+    user,
+    loading,
+    justLoggedOut,
+    registeredUsers,
+    setRegisteredUsers,
+    login,
+    register,
+    logout,
+    updateUser,
+    deleteUser,
   };
 
-  return (
-    <AuthContext.Provider
-      value={{
-        user,
-        justLoggedOut,
-        login,
-        register,
-        logout,
-        registeredUsers,
-        deleteUser,
-        updateUser,
-        promoteUser,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
-  );
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {
-  return useContext(AuthContext);
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error("useAuth must be used inside AuthProvider");
+  return ctx;
 }

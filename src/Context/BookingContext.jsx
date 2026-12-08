@@ -1,78 +1,165 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useContext, useReducer, useEffect } from "react";
+import {
+  createContext,
+  useContext,
+  useReducer,
+  useEffect,
+  useCallback,
+} from "react";
+import { bookingsApi } from "../Services/api";
+import { useAuth } from "./AuthContext";
 
-const BookingContext = createContext();
+const BookingContext = createContext(null);
 
-function bookingReducer(state, action) {
+const initialState = {
+  bookings: [],
+  loading: false,
+  error: null,
+};
+
+function reducer(state, action) {
   switch (action.type) {
+    case "SET_LOADING":
+      return { ...state, loading: true, error: null };
+    case "SET_BOOKINGS":
+      return { ...state, bookings: action.payload, loading: false, error: null };
+    case "SET_ERROR":
+      return { ...state, loading: false, error: action.payload };
     case "ADD_BOOKING":
-      return {
-        ...state,
-        bookings: [...state.bookings, action.payload],
-      };
-    case "ADD_FOOD_ORDER":
-      return {
-        ...state,
-        bookings: state.bookings.map((booking) =>
-          booking.id === action.payload.bookingId
-            ? {
-                ...booking,
-                foodOrders: [
-                  ...(booking.foodOrders || []),
-                  action.payload.foodOrder,
-                ],
-              }
-            : booking,
-        ),
-      };
+      return { ...state, bookings: [action.payload, ...state.bookings] };
     case "CANCEL_BOOKING":
       return {
         ...state,
-        bookings: state.bookings.map((booking) =>
-          booking.id === action.payload
-            ? { ...booking, status: "cancelled" }
-            : booking,
+        bookings: state.bookings.map((b) =>
+          String(b.id) === String(action.payload)
+            ? { ...b, status: "cancelled" }
+            : b,
         ),
       };
+    case "ADD_FOOD_ORDER": {
+      // Food orders still local until you add a backend table for them
+      const { bookingId, foodOrder } = action.payload;
+      return {
+        ...state,
+        bookings: state.bookings.map((b) =>
+          String(b.id) === String(bookingId)
+            ? {
+                ...b,
+                foodOrders: [...(b.foodOrders || []), foodOrder],
+              }
+            : b,
+        ),
+      };
+    }
     default:
       return state;
   }
 }
 
-// Safe JSON parsing of saved bookings
-function loadBookings() {
-  const stored = localStorage.getItem("horizon_bookings");
-  if (!stored) return { bookings: [] };
+function normalizeBooking(b) {
+  if (!b) return b;
+  const seats =
+    typeof b.seats === "string" && b.seats
+      ? b.seats.split(",").map((s) => s.trim()).filter(Boolean)
+      : Array.isArray(b.seats)
+        ? b.seats
+        : [];
 
-  try {
-    const parsed = JSON.parse(stored);
-    if (!parsed.bookings || !Array.isArray(parsed.bookings)) {
-      return { bookings: [] };
-    }
-    return parsed;
-  } catch {
-    return { bookings: [] };
-  }
+  return {
+    ...b,
+    id: b.id,
+    userId: b.userId ?? b.user?.id,
+    eventId: b.eventId ?? b.event?.id,
+    title: b.title || b.event?.title || "",
+    category: b.category || b.event?.category || "",
+    venue: b.venue || b.event?.venue || "",
+    imageUrl: b.imageUrl || b.event?.imageUrl || "",
+    seats,
+    status: b.status || "confirmed",
+  };
 }
 
 export function BookingProvider({ children }) {
-  const [state, dispatch] = useReducer(
-    bookingReducer,
-    undefined,
-    loadBookings,
-  );
+  const { user } = useAuth();
+  const [state, dispatch] = useReducer(reducer, initialState);
+
+  const refresh = useCallback(async () => {
+    if (!user) {
+      dispatch({ type: "SET_BOOKINGS", payload: [] });
+      return;
+    }
+    dispatch({ type: "SET_LOADING" });
+    try {
+      const list = await bookingsApi.mine();
+      dispatch({
+        type: "SET_BOOKINGS",
+        payload: (list || []).map(normalizeBooking),
+      });
+    } catch (err) {
+      dispatch({ type: "SET_ERROR", payload: err.message });
+    }
+  }, [user]);
 
   useEffect(() => {
-    localStorage.setItem("horizon_bookings", JSON.stringify(state));
-  }, [state]);
+    refresh();
+  }, [refresh]);
+
+  /**
+   * Create a booking on the backend.
+   * body: { eventId, date, time, tier, seats: string[], quantity, totalPrice, couponCode? }
+   */
+  const createBooking = useCallback(async (body) => {
+    const created = await bookingsApi.create(body);
+    const normalized = normalizeBooking(created);
+    dispatch({ type: "ADD_BOOKING", payload: normalized });
+    return normalized;
+  }, []);
+
+  const cancelBooking = useCallback(async (id) => {
+    await bookingsApi.cancel(id);
+    dispatch({ type: "CANCEL_BOOKING", payload: id });
+  }, []);
+
+  /** Load taken seats for seat map UI */
+  const fetchTakenSeats = useCallback(async (eventId, date, time) => {
+    const data = await bookingsApi.takenSeats(eventId, date, time);
+    return data?.takenSeats || [];
+  }, []);
+
+  // Dispatch for older code paths (AdminBookings cancel, food orders)
+  const apiDispatch = useCallback(
+    async (action) => {
+      if (action.type === "CANCEL_BOOKING" || action.type === "cancel") {
+        await cancelBooking(action.payload?.id ?? action.payload);
+        return;
+      }
+      if (action.type === "ADD_FOOD_ORDER") {
+        dispatch(action);
+        return;
+      }
+      dispatch(action);
+    },
+    [cancelBooking],
+  );
 
   return (
-    <BookingContext.Provider value={{ state, dispatch }}>
+    <BookingContext.Provider
+      value={{
+        state,
+        dispatch: apiDispatch,
+        refresh,
+        createBooking,
+        cancelBooking,
+        fetchTakenSeats,
+      }}
+    >
       {children}
     </BookingContext.Provider>
   );
 }
 
 export function useBookings() {
-  return useContext(BookingContext);
+  const ctx = useContext(BookingContext);
+  if (!ctx) throw new Error("useBookings must be used inside BookingProvider");
+  return ctx;
 }
