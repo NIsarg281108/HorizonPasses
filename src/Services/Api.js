@@ -97,10 +97,10 @@ export async function api(path, options = {}) {
     if (typeof data === "string" && data) {
       message = data;
     } else if (data && typeof data === "object") {
-      if (typeof data.error === "string") {
-        message = data.error;
-      } else if (typeof data.message === "string") {
+      if (typeof data.message === "string" && data.message.trim()) {
         message = data.message;
+      } else if (typeof data.error === "string") {
+        message = data.error;
       } else if (data.errors && typeof data.errors === "object") {
         // Spring validation errors: { errors: { field: "msg" } }
         message = Object.values(data.errors).join(", ");

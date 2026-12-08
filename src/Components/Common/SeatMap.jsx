@@ -13,6 +13,7 @@ function SemicircleArena({
   takenSeats,
   selectedSeatSet,
   onToggleSeat,
+  selectionDisabled,
 }) {
   const placedRows = useMemo(
     () => buildSemicircleLayout(seatingPlan, basePrice),
@@ -92,10 +93,10 @@ function SemicircleArena({
                     top: item.topPct,
                     "--seat-tilt": item.tiltCss,
                   }}
-                  disabled={isTaken}
+                  disabled={isTaken || selectionDisabled}
                   onClick={() => onToggleSeat(item.seat)}
                   aria-label={`Seat ${item.seat}, ${item.sectionName}, ₹${item.secPrice}${
-                    isTaken ? ", taken" : ""
+                    isTaken ? ", unavailable" : ""
                   }`}
                   aria-pressed={isSelected}
                 >
@@ -135,6 +136,7 @@ function TieredGridArena({
   takenSeats,
   selectedSeatSet,
   onToggleSeat,
+  selectionDisabled,
 }) {
   return (
     <>
@@ -186,10 +188,10 @@ function TieredGridArena({
                                 } ${isTaken ? "taken" : ""} ${
                                   isSelected ? "selected" : ""
                                 }`}
-                                disabled={isTaken}
+                                disabled={isTaken || selectionDisabled}
                                 onClick={() => onToggleSeat(seat)}
                                 aria-label={`Seat ${seat}, ${section.name}, ₹${secPrice}${
-                                  isTaken ? ", taken" : ""
+                                  isTaken ? ", unavailable" : ""
                                 }`}
                                 aria-pressed={isSelected}
                               >
@@ -223,6 +225,7 @@ const SeatMap = memo(function SeatMap({
   takenSeats,
   selectedSeats,
   onToggleSeat,
+  selectionDisabled = false,
 }) {
   const selectedSeatSet = useMemo(
     () => new Set(selectedSeats),
@@ -240,6 +243,7 @@ const SeatMap = memo(function SeatMap({
             takenSeats={takenSeats}
             selectedSeatSet={selectedSeatSet}
             onToggleSeat={onToggleSeat}
+            selectionDisabled={selectionDisabled}
           />
         ) : (
           <TieredGridArena
@@ -248,6 +252,7 @@ const SeatMap = memo(function SeatMap({
             takenSeats={takenSeats}
             selectedSeatSet={selectedSeatSet}
             onToggleSeat={onToggleSeat}
+            selectionDisabled={selectionDisabled}
           />
         )}
 
@@ -259,7 +264,7 @@ const SeatMap = memo(function SeatMap({
             <i className="seat-key selected" /> Selected
           </span>
           <span>
-            <i className="seat-key taken" /> Taken
+            <i className="seat-key taken" /> Unavailable
           </span>
         </div>
       </div>

@@ -9,8 +9,11 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -87,15 +90,13 @@ public class BookingService {
         String showDate = req.date() != null ? req.date() : String.valueOf(event.getDate());
         String showTime = req.time() != null ? req.time() : (event.getTime() != null ? event.getTime() : "00:00");
 
-        // Check seat conflicts against DB
         if (!seatList.isEmpty()) {
-            List<String> taken = seatRepo.findAlreadyBookedSeats(
-                    event.getId(), showDate, showTime, seatList
-            );
+            Set<String> reservedSeats = findTakenSeatCodes(event.getId(), showDate, showTime);
+            List<String> taken = seatList.stream().filter(reservedSeats::contains).toList();
             if (!taken.isEmpty()) {
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT,
-                        "Seat(s) already booked: " + String.join(", ", taken)
+                        "Seat(s) are no longer available: " + String.join(", ", taken)
                 );
             }
         }
@@ -172,10 +173,32 @@ public class BookingService {
     }
 
     public List<String> getTakenSeats(Long eventId, String date, String time) {
-        return seatRepo.findByEventIdAndShowDateAndShowTime(eventId, date, time)
+        return findTakenSeatCodes(eventId, date, time).stream().sorted().toList();
+    }
+
+    private Set<String> findTakenSeatCodes(Long eventId, String date, String time) {
+        Set<String> taken = new HashSet<>();
+        seatRepo.findByEventIdAndShowDateAndShowTime(eventId, date, time)
                 .stream()
                 .map(BookedSeat::getSeatCode)
-                .toList();
+                .filter(seat -> seat != null && !seat.isBlank())
+                .map(seat -> seat.trim().toUpperCase(Locale.ROOT))
+                .forEach(taken::add);
+
+        bookingRepo.findReservedSeatLists(
+                        eventId,
+                        date,
+                        time,
+                        List.of("pending", "confirmed")
+                )
+                .stream()
+                .filter(seats -> seats != null && !seats.isBlank())
+                .flatMap(seats -> Arrays.stream(seats.split(",")))
+                .map(String::trim)
+                .filter(seat -> !seat.isEmpty())
+                .map(seat -> seat.toUpperCase(Locale.ROOT))
+                .forEach(taken::add);
+        return taken;
     }
 
     private static List<String> normalizeSeats(List<String> seats) {

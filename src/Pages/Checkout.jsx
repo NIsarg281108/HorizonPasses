@@ -368,7 +368,12 @@ function Checkout() {
         if (serverBooking && !checkoutOpened && !paymentResponseReceived) {
           await cancelUnpaidBooking(serverBooking.id);
         }
-        setErrors({ payment: error.message || "Unable to start Razorpay payment." });
+        setErrors({
+          payment:
+            error.status === 403
+              ? "This booking is not authorized for the active account. Refresh the page and sign in again before paying."
+              : error.message || "Unable to start Razorpay payment.",
+        });
         setIsProcessing(false);
       }
       return;

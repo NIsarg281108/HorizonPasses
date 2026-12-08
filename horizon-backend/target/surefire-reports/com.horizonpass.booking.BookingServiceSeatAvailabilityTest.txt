@@ -1,0 +1,4 @@
+-------------------------------------------------------------------------------
+Test set: com.horizonpass.booking.BookingServiceSeatAvailabilityTest
+-------------------------------------------------------------------------------
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.899 s -- in com.horizonpass.booking.BookingServiceSeatAvailabilityTest

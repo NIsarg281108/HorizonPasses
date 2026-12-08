@@ -1,5 +1,5 @@
 import { useParams, useNavigate, Link } from "react-router";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Heart,
   Share2,
@@ -58,7 +58,7 @@ function EventDetails() {
   const navigate = useNavigate();
   const { state } = useEvents();
   const { user } = useAuth();
-  const { state: bookingState } = useBookings();
+  const { state: bookingState, fetchTakenSeats } = useBookings();
   const { addReview, getReviewsForEvent, getAverageRating } = useReviews();
   const { wishlist, toggleWishlist } = useWishlist();
 
@@ -73,6 +73,8 @@ function EventDetails() {
   const [reviewComment, setReviewComment] = useState("");
   const [reviewNotice, setReviewNotice] = useState(null);
   const [bookingError, setBookingError] = useState("");
+  const [seatAvailabilityRetry, setSeatAvailabilityRetry] = useState(0);
+  const [seatAvailabilityResult, setSeatAvailabilityResult] = useState(null);
   const [showShareModal, setShowShareModal] = useState(false);
   const [showCalendarModal, setShowCalendarModal] = useState(false);
   const [activeImage, setActiveImage] = useState(0);
@@ -97,6 +99,28 @@ function EventDetails() {
 
   const usesSeatMap = seatingPlan.hasSeats;
   const usesSectionPricing = seatingPlan.usesSectionPricing;
+  const seatAvailabilityKey = `${event?.id ?? ""}|${event?.date ?? ""}|${activeTime}|${seatAvailabilityRetry}`;
+  const isRemoteSeatMap = Boolean(usesSeatMap && event?.backendManaged);
+  const hasSeatAvailabilityResult =
+    seatAvailabilityResult?.key === seatAvailabilityKey;
+  const seatAvailabilityLoading =
+    isRemoteSeatMap &&
+    (!hasSeatAvailabilityResult || seatAvailabilityResult.status === "loading");
+  const seatAvailabilityError =
+    isRemoteSeatMap &&
+    hasSeatAvailabilityResult &&
+    seatAvailabilityResult.status === "error"
+      ? seatAvailabilityResult.error
+      : "";
+  const serverTakenSeats = useMemo(
+    () =>
+      isRemoteSeatMap &&
+      hasSeatAvailabilityResult &&
+      seatAvailabilityResult.status === "loaded"
+        ? seatAvailabilityResult.seats
+        : [],
+    [hasSeatAvailabilityResult, isRemoteSeatMap, seatAvailabilityResult],
+  );
   const isMovie = event?.category === "Movies";
   const trailer = useMemo(() => getMovieTrailer(event), [event]);
   const isTrailerPlaying = playingTrailerFor === event?.id;
@@ -122,10 +146,60 @@ function EventDetails() {
       ? detectedOrientation === "portrait"
       : safeActiveImage === 0 || activeMediaUrl.includes("/w780/"));
 
-  const takenSeats = useMemo(
+  const localTakenSeats = useMemo(
     () => getTakenSeats(bookingState.bookings, event?.id, activeTime),
     [bookingState.bookings, event?.id, activeTime],
   );
+  const takenSeats = useMemo(
+    () =>
+      new Set([
+        ...serverTakenSeats,
+        ...(!event?.backendManaged ? localTakenSeats : []),
+      ]),
+    [event?.backendManaged, localTakenSeats, serverTakenSeats],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!isRemoteSeatMap) return undefined;
+
+    Promise.resolve()
+      .then(() => {
+        if (!event.date || !activeTime) {
+          throw new Error("Show date or time is unavailable.");
+        }
+        return fetchTakenSeats(event.id, event.date, activeTime);
+      })
+      .then((seats) => {
+        if (!cancelled) {
+          setSeatAvailabilityResult({
+            key: seatAvailabilityKey,
+            status: "loaded",
+            seats,
+          });
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setSeatAvailabilityResult({
+            key: seatAvailabilityKey,
+            status: "error",
+            error: `Could not check current seat availability: ${error.message}`,
+          });
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    activeTime,
+    event?.date,
+    event?.id,
+    fetchTakenSeats,
+    isRemoteSeatMap,
+    seatAvailabilityKey,
+  ]);
 
   const effectiveQuantity = usesSeatMap ? selectedSeats.length : quantity;
 
@@ -140,6 +214,7 @@ function EventDetails() {
   const toggleSeat = useCallback(
     (seat) => {
       setBookingError("");
+      if (seatAvailabilityLoading || seatAvailabilityError) return;
       if (takenSeats.has(seat)) return;
 
       if (selectedSeats.includes(seat)) {
@@ -152,7 +227,7 @@ function EventDetails() {
       }
       setSelectedSeats((prev) => [...prev, seat]);
     },
-    [takenSeats, selectedSeats],
+    [seatAvailabilityError, seatAvailabilityLoading, takenSeats, selectedSeats],
   );
 
   if (!event && state.loading) {
@@ -223,7 +298,7 @@ function EventDetails() {
     setSelectedSeats([]);
   };
 
-  const handleBookNow = () => {
+  const handleBookNow = async () => {
     setBookingError("");
     if (effectiveQuantity === 0) {
       setBookingError(
@@ -242,6 +317,43 @@ function EventDetails() {
     if (effectiveQuantity > event.availableTickets) {
       setBookingError(`Only ${event.availableTickets} tickets remain.`);
       return;
+    }
+    if (usesSeatMap && event.backendManaged) {
+      setSeatAvailabilityResult({
+        key: seatAvailabilityKey,
+        status: "loading",
+      });
+      try {
+        const latestTakenSeats = new Set(
+          await fetchTakenSeats(event.id, event.date, activeTime),
+        );
+        setSeatAvailabilityResult({
+          key: seatAvailabilityKey,
+          status: "loaded",
+          seats: [...latestTakenSeats],
+        });
+        const newlyTakenSeats = selectedSeats.filter((seat) =>
+          latestTakenSeats.has(seat),
+        );
+        if (newlyTakenSeats.length > 0) {
+          setSelectedSeats((prev) =>
+            prev.filter((seat) => !latestTakenSeats.has(seat)),
+          );
+          setBookingError(
+            `Seat(s) ${newlyTakenSeats.join(", ")} were just taken. Please choose other seats.`,
+          );
+          return;
+        }
+      } catch (error) {
+        const message = `Could not verify seat availability: ${error.message}`;
+        setSeatAvailabilityResult({
+          key: seatAvailabilityKey,
+          status: "error",
+          error: message,
+        });
+        setBookingError(message);
+        return;
+      }
     }
     if (selectedSeats.some((seat) => takenSeats.has(seat))) {
       setBookingError("Some selected seats were just taken. Please pick again.");
@@ -769,7 +881,30 @@ function EventDetails() {
                     takenSeats={takenSeats}
                     selectedSeats={selectedSeats}
                     onToggleSeat={toggleSeat}
+                    selectionDisabled={
+                      seatAvailabilityLoading || Boolean(seatAvailabilityError)
+                    }
                   />
+                  {seatAvailabilityLoading && (
+                    <p className="text-muted small mt-2 mb-0" role="status">
+                      Checking current seat availability...
+                    </p>
+                  )}
+                  {seatAvailabilityError && (
+                    <div className="hp-inline-notice is-error mt-2" role="alert">
+                      <AlertCircle size={14} aria-hidden="true" />
+                      <span>{seatAvailabilityError}</span>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline-secondary ms-auto"
+                        onClick={() =>
+                          setSeatAvailabilityRetry((retry) => retry + 1)
+                        }
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  )}
 
                   <p className="text-muted small mt-2 mb-0">
                     Selected:{" "}
@@ -881,7 +1016,9 @@ function EventDetails() {
                 onClick={handleBookNow}
                 disabled={
                   event.availableTickets === 0 ||
-                  (usesSeatMap && effectiveQuantity === 0)
+                  (usesSeatMap && effectiveQuantity === 0) ||
+                  seatAvailabilityLoading ||
+                  Boolean(seatAvailabilityError)
                 }
               >
                 {event.availableTickets === 0
