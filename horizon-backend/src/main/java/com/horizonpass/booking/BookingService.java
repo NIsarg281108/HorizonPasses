@@ -9,8 +9,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
-import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -39,27 +39,53 @@ public class BookingService {
             List<String> seats,
             Integer quantity,
             BigDecimal totalPrice,
-            String couponCode
+            String couponCode,
+            List<AddOnSelection> addOns
     ) {}
+
+    public record AddOnSelection(String id, Integer quantity) {}
 
     @Transactional
     public Booking create(User user, CreateBookingRequest req) {
-        Event event = eventRepo.findById(req.eventId())
+        if (req == null || req.eventId() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Event is required");
+        }
+
+        Event event = eventRepo.findByIdForUpdate(req.eventId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
 
-        int qty = req.quantity() != null ? req.quantity()
-                : (req.seats() != null ? req.seats().size() : 0);
-        if (qty <= 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Quantity must be at least 1");
+        List<String> seatList = normalizeSeats(req.seats());
+        if (seatList.size() > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Too many seats requested");
         }
+
+        int qty;
+        if (req.quantity() == null) {
+            qty = seatList.isEmpty() ? 0 : seatList.size();
+        } else {
+            qty = req.quantity();
+            if (!seatList.isEmpty() && seatList.size() != qty) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Seat count must match quantity");
+            }
+        }
+        if (qty < 1 || qty > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Quantity must be between 1 and 100");
+        }
+        if (req.seats() != null && req.seats().size() != seatList.size()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Duplicate or malformed seat codes are not allowed");
+        }
+
         if (event.getAvailableTickets() == null || event.getAvailableTickets() < qty) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not enough tickets available");
+        }
+        if (event.getPrice() == null
+                || event.getPrice().compareTo(BigDecimal.ZERO) <= 0
+                || event.getPrice().scale() > 2) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Event price is invalid");
         }
 
         String showDate = req.date() != null ? req.date() : String.valueOf(event.getDate());
         String showTime = req.time() != null ? req.time() : (event.getTime() != null ? event.getTime() : "00:00");
-
-        List<String> seatList = normalizeSeats(req.seats());
 
         // Check seat conflicts against DB
         if (!seatList.isEmpty()) {
@@ -82,10 +108,25 @@ public class BookingService {
         booking.setTier(req.tier());
         booking.setSeats(String.join(",", seatList));
         booking.setQuantity(qty);
-        booking.setTotalPrice(req.totalPrice() != null ? req.totalPrice()
-                : event.getPrice().multiply(BigDecimal.valueOf(qty)));
-        booking.setCouponCode(req.couponCode());
-        booking.setStatus("confirmed");
+        BookingPriceCalculator.CheckoutPrice checkoutPrice = BookingPriceCalculator.calculateCheckout(
+                event, qty, seatList, req.tier(), req.addOns(), req.couponCode()
+        );
+        booking.setTotalPrice(checkoutPrice.total());
+        booking.setCouponCode(
+                req.couponCode() == null || req.couponCode().isBlank()
+                        ? null
+                        : req.couponCode().trim().toUpperCase(Locale.ROOT)
+        );
+        booking.setAddOns(checkoutPrice.addOns().stream()
+                .map(addOn -> new BookingAddOn(
+                        addOn.itemId(),
+                        addOn.name(),
+                        addOn.category(),
+                        addOn.quantity(),
+                        addOn.unitPrice()
+                ))
+                .toList());
+        booking.setStatus("pending");
         booking.setBarcode(UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase());
 
         Booking saved = bookingRepo.save(booking);
@@ -113,10 +154,18 @@ public class BookingService {
 
         seatRepo.deleteByBookingId(bookingId);
 
-        eventRepo.findById(booking.getEvent().getId()).ifPresent(event -> {
-            event.setAvailableTickets(event.getAvailableTickets() + booking.getQuantity());
-            eventRepo.save(event);
-        });
+        Event event = eventRepo.findByIdForUpdate(booking.getEvent().getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
+        Integer quantity = booking.getQuantity();
+        if (quantity == null || quantity < 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Booking quantity is invalid");
+        }
+        int restored = (event.getAvailableTickets() == null ? 0 : event.getAvailableTickets()) + quantity;
+        if (event.getTotalTickets() != null) {
+            restored = Math.min(restored, event.getTotalTickets());
+        }
+        event.setAvailableTickets(restored);
+        eventRepo.save(event);
 
         booking.setStatus("cancelled");
         bookingRepo.save(booking);

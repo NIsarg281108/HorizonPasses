@@ -4,7 +4,12 @@ import { MapPin, Calendar, Star, Heart, Ticket } from "lucide-react";
 import { useWishlist } from "../../Context/WishlistContext";
 import { useReviews } from "../../Context/ReviewContext";
 import ProgressiveImage from "./ProgressiveImage";
-import { hasBuiltInMovieMedia } from "../../Data/eventImages";
+import PhotoAttribution from "./PhotoAttribution";
+import {
+  getEventImages,
+  hasBuiltInMovieMedia,
+  hasBuiltInMovieMediaForEvent,
+} from "../../Data/eventImages";
 import { useDynamicMoviePoster } from "../../Services/moviePosterService";
 
 function EventCard({ event }) {
@@ -13,8 +18,9 @@ function EventCard({ event }) {
 
   const needsDynamicPoster =
     event.category === "Movies" &&
-    !hasBuiltInMovieMedia(event.id) &&
-    !event.customCover;
+    (event.backendManaged
+      ? !event.imageUrl && !hasBuiltInMovieMediaForEvent(event)
+      : !hasBuiltInMovieMedia(event.id) && !event.customCover);
   const dynamicMedia = useDynamicMoviePoster(event, {
     enabled: needsDynamicPoster,
   });
@@ -22,7 +28,7 @@ function EventCard({ event }) {
   const resolvedImageUrl =
     needsDynamicPoster && dynamicMedia.posterUrl
       ? dynamicMedia.posterUrl
-      : event.imageUrl;
+      : event.imageUrl || getEventImages(event).main;
 
   const isWished = wishlist.includes(event.id);
   const avgRating = getAverageRating(event.id);
@@ -80,6 +86,7 @@ function EventCard({ event }) {
           <Star size={12} strokeWidth={2} fill="currentColor" aria-hidden="true" />
           <span>{avgRating.toFixed(1)}</span>
         </div>
+        <PhotoAttribution event={event} overlay />
       </div>
 
       <div className="hp-card-body">
@@ -113,7 +120,7 @@ function EventCard({ event }) {
         <div className="hp-card-footer">
           <div className="hp-card-price-block">
             <span className="hp-card-price hp-tabular">
-              ${event.price}
+              ₹{event.price}
               {isResort && <small>/night</small>}
             </span>
           </div>

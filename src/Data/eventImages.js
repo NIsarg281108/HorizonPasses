@@ -384,6 +384,59 @@ const MOVIE_TRAILERS = {
   },
 };
 
+const BACKEND_EVENT_TITLE_MAPPINGS = {
+  Movies: [
+    ["interstellar", "1"],
+    ["dark knight", "2"],
+    ["oppenheimer", "11"],
+    ["dune", "12"],
+    ["batman", "13"],
+    ["inception", "14"],
+  ],
+  Plays: [
+    ["hamlet", "3"],
+    ["lion king", "4"],
+    ["wicked", "15"],
+    ["phantom of the opera", "16"],
+    ["hamilton", "17"],
+    ["death of a salesman", "18"],
+  ],
+  Shows: [
+    ["standup comedy night", "7"],
+    ["coldplay tribute", "8"],
+    ["ed sheeran", "19"],
+    ["kevin hart", "20"],
+    ["music of the spheres", "21"],
+    ["magic mike", "22"],
+  ],
+  Activities: [
+    ["pottery workshop", "5"],
+    ["city bike tour", "6"],
+    ["hot air balloon", "27"],
+    ["sushi making", "28"],
+  ],
+  "Resorts & Hotels": [
+    ["sunset beach resort", "9"],
+    ["mountain view lodge", "10"],
+    ["lakeside luxury resort", "23"],
+    ["royal heritage", "24"],
+    ["mountain adventure lodge", "25"],
+    ["tropical paradise", "26"],
+  ],
+};
+
+function getBuiltInEventId(event) {
+  if (!event) return null;
+  const title = String(event.title || "").toLowerCase();
+  const titleMappings = BACKEND_EVENT_TITLE_MAPPINGS[event.category] || [];
+  return titleMappings.find(([keyword]) => title.includes(keyword))?.[1] || null;
+}
+
+function getBuiltInMovieId(event) {
+  if (!event || event.category !== "Movies") return null;
+  return getBuiltInEventId(event);
+}
+
 function extractYouTubeId(url = "") {
   if (typeof url !== "string" || !url.trim()) return null;
   try {
@@ -427,7 +480,10 @@ export function getMovieTrailer(event) {
       autoplayUrl: `https://www.youtube-nocookie.com/embed/${customId}?autoplay=1&rel=0&modestbranding=1`,
     };
   }
-  const builtIn = MOVIE_TRAILERS[event.id];
+  const builtInId = event.backendManaged
+    ? getBuiltInMovieId(event)
+    : event.id;
+  const builtIn = builtInId ? MOVIE_TRAILERS[builtInId] : null;
   if (!builtIn) return null;
   return {
     ...builtIn,
@@ -440,8 +496,18 @@ export function hasBuiltInMovieMedia(eventId) {
   return Boolean(EVENT_OVERRIDES[eventId]);
 }
 
+export function hasBuiltInMovieMediaForEvent(event) {
+  const builtInId = event?.backendManaged
+    ? getBuiltInMovieId(event)
+    : event?.id;
+  return Boolean(builtInId && EVENT_OVERRIDES[builtInId]);
+}
+
 export function getEventImages(event, dynamicMovieMedia = null) {
-  const override = EVENT_OVERRIDES[event?.id];
+  const fallbackId = event?.backendManaged
+    ? getBuiltInEventId(event)
+    : event?.id;
+  const override = fallbackId ? EVENT_OVERRIDES[fallbackId] : null;
   const baseGallery =
     override?.gallery ||
     CATEGORY_GALLERY[event?.category] ||

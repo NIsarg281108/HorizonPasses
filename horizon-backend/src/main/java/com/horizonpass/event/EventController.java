@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Locale;
 
 @RestController
 @RequestMapping("/api/events")
@@ -38,6 +39,7 @@ public class EventController {
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasRole('ADMIN')")
     public Event create(@Valid @RequestBody Event body) {
+        rejectInlineImageData(body.getImageUrl());
         if (body.getAvailableTickets() == null && body.getTotalTickets() != null) {
             body.setAvailableTickets(body.getTotalTickets());
         }
@@ -51,6 +53,7 @@ public class EventController {
     @PutMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     public Event update(@PathVariable Long id, @Valid @RequestBody Event body) {
+        rejectInlineImageData(body.getImageUrl());
         Event existing = repo.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
 
@@ -64,6 +67,9 @@ public class EventController {
         existing.setTotalTickets(body.getTotalTickets());
         existing.setAvailableTickets(body.getAvailableTickets());
         existing.setImageUrl(body.getImageUrl());
+        existing.setImagePhotographerName(body.getImagePhotographerName());
+        existing.setImagePhotographerUrl(body.getImagePhotographerUrl());
+        existing.setImageSourceUrl(body.getImageSourceUrl());
         existing.setTrailerUrl(body.getTrailerUrl());
         existing.setTmdbId(body.getTmdbId());
         existing.setShowtimes(body.getShowtimes());
@@ -77,6 +83,15 @@ public class EventController {
         }
 
         return repo.save(existing);
+    }
+
+    private static void rejectInlineImageData(String imageUrl) {
+        if (imageUrl != null && imageUrl.stripLeading().toLowerCase(Locale.ROOT).startsWith("data:image/")) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Inline image data cannot be stored. Use an external image URL instead."
+            );
+        }
     }
 
     @DeleteMapping("/{id}")

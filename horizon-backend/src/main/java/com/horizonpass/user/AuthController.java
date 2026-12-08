@@ -5,6 +5,9 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -34,8 +37,8 @@ public class AuthController {
             @NotBlank String name,
             @NotBlank @Email String email,
             @NotBlank @Size(min = 6) String password,
-            String phone,
-            Integer age
+            @Pattern(regexp = "^[0-9]{10}$", message = "Phone must be exactly 10 digits") String phone,
+            @Min(value = 1, message = "Age must be at least 1") @Max(value = 120, message = "Age must not exceed 120") Integer age
     ) {}
 
     public record LoginRequest(
@@ -54,7 +57,7 @@ public class AuthController {
         user.setName(req.name().trim());
         user.setEmail(req.email().trim().toLowerCase());
         user.setPassword(passwordEncoder.encode(req.password()));
-        user.setPhone(req.phone());
+        user.setPhone(req.phone() != null ? req.phone().trim() : null);
         user.setAge(req.age());
         user.setRole("user");
 

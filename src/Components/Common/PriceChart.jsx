@@ -48,7 +48,7 @@ function PriceChart({ event }) {
                 className="chart-bar"
                 style={{ height: `${getBarHeight(item.price)}%` }}
               >
-                <span className="bar-value">${item.price.toFixed(2)}</span>
+                <span className="bar-value">₹{item.price.toFixed(2)}</span>
               </div>
               <span className="bar-label">{item.date}</span>
             </div>
@@ -74,8 +74,8 @@ function PriceChart({ event }) {
             Simulated price {priceChange >= 0 ? "rose" : "fell"} by{" "}
             {Math.abs(priceChange).toFixed(1)}% since yesterday
           </li>
-          <li>Lowest simulated price this week: ${minPrice.toFixed(2)}</li>
-          <li>Highest simulated price this week: ${maxPrice.toFixed(2)}</li>
+          <li>Lowest simulated price this week: ₹{minPrice.toFixed(2)}</li>
+          <li>Highest simulated price this week: ₹{maxPrice.toFixed(2)}</li>
           <li>
             Availability:{" "}
             {event.availableTickets < event.totalTickets * 0.3

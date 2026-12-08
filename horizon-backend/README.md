@@ -23,14 +23,28 @@ CREATE DATABASE IF NOT EXISTS horizon_pass
   COLLATE utf8mb4_unicode_ci;
 ```
 
-3. Confirm username/password in `src/main/resources/application.properties`:
+3. Configure credentials as Windows user environment variables. The launcher
+   reads these values automatically and does not prompt:
 
-```properties
-spring.datasource.username=root
-spring.datasource.password=root@123
+```powershell
+[Environment]::SetEnvironmentVariable("DB_PASSWORD", "<mysql-password>", "User")
+[Environment]::SetEnvironmentVariable("TMDB_API_KEY", "<tmdb-api-key>", "User")
+[Environment]::SetEnvironmentVariable("RAZORPAY_KEY_ID", "<razorpay-test-key-id>", "User")
+[Environment]::SetEnvironmentVariable("RAZORPAY_KEY_SECRET", "<razorpay-test-key-secret>", "User")
+[Environment]::SetEnvironmentVariable("UNSPLASH_ACCESS_KEY", "<unsplash-access-key>", "User")
 ```
 
-Change these if your MySQL root password is different.
+Create an Unsplash developer application to obtain its access key. The admin
+event cover studio uses that key for photo search and stores only the Unsplash
+image URL and attribution, never image bytes. Restart the launcher after
+changing user environment variables.
+
+For local development on Windows, double-click the **Horizon Passes Dev Servers**
+desktop shortcut to start both frontend and backend. Run it again to stop both.
+The database password is required; TMDB and Razorpay credentials are only needed
+for their corresponding movie-media and payment features. Keep credentials out
+of source control. The Razorpay secret stays on the backend and is never sent to
+the browser.
 
 Hibernate (`ddl-auto=update`) will create all tables automatically on first start.  
 You can also run `src/main/resources/schema.sql` manually if you prefer.
@@ -39,9 +53,10 @@ You can also run `src/main/resources/schema.sql` manually if you prefer.
 
 ```bash
 cd horizon-backend
-./mvnw spring-boot:run
-# or: mvn spring-boot:run
+mvn spring-boot:run
 ```
+
+The Windows desktop shortcut above starts the frontend as well.
 
 Server: **http://localhost:8080**
 
@@ -49,10 +64,8 @@ Health check: `GET http://localhost:8080/api/health`
 
 ## 3. Seeded accounts
 
-| Email                   | Password  | Role  |
-|-------------------------|-----------|-------|
-| admin@horizonpass.com   | admin123  | admin |
-| demo@horizonpass.com    | demo1234  | user  |
+Seeded accounts are created only when the `dev` or `local` Spring profile is active.
+Set `APP_SEED_ADMIN_PASSWORD` and `APP_SEED_DEMO_PASSWORD` before starting in development.
 
 Passwords are stored as **BCrypt hashes**, never plain text.
 

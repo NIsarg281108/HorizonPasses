@@ -5,7 +5,7 @@ import {
   Award,
   BarChart3,
   Calendar,
-  DollarSign,
+  IndianRupee,
   Download,
   Plus,
   Star,
@@ -240,11 +240,11 @@ function AdminDashboard() {
       <div className="metrics-grid">
         <div className="metric-card revenue">
           <div className="metric-icon">
-            <DollarSign size={20} strokeWidth={1.8} />
+            <IndianRupee size={20} strokeWidth={1.8} />
           </div>
           <div className="metric-content">
             <div className="metric-value hp-tabular">
-              ${analytics.totalRevenue.toFixed(2)}
+              ₹{analytics.totalRevenue.toFixed(2)}
             </div>
             <div className="metric-label">Revenue in range</div>
             <div
@@ -308,7 +308,7 @@ function AdminDashboard() {
         <div className="secondary-metric">
           <div className="secondary-label">Average order value</div>
           <div className="secondary-value hp-tabular">
-            ${analytics.avgOrderValue.toFixed(2)}
+            ₹{analytics.avgOrderValue.toFixed(2)}
           </div>
         </div>
         <div className="secondary-metric">
@@ -349,7 +349,7 @@ function AdminDashboard() {
                   <div className="category-info">
                     <span className="category-name">{category}</span>
                     <span className="category-stats hp-tabular">
-                      {stats.bookings} bookings · ${stats.revenue.toFixed(2)}
+                      {stats.bookings} bookings · ₹{stats.revenue.toFixed(2)}
                     </span>
                   </div>
                   <div className="category-bar">
@@ -393,7 +393,7 @@ function AdminDashboard() {
                   <div className="metric">
                     <span className="metric-label">Revenue</span>
                     <span className="metric-value">
-                      ${event.revenue.toFixed(2)}
+                      ₹{event.revenue.toFixed(2)}
                     </span>
                   </div>
                   <div className="metric">
@@ -436,7 +436,7 @@ function AdminDashboard() {
                   <div className="activity-details">
                     <strong>{event?.title || "Unknown listing"}</strong>
                     <p className="activity-meta hp-tabular">
-                      User {booking.userId} · {booking.quantity} passes · $
+                      User {booking.userId} · {booking.quantity} passes · ₹
                       {booking.totalPrice?.toFixed(2) || "0.00"}
                     </p>
                   </div>
@@ -488,7 +488,7 @@ function AdminDashboard() {
                         <td>{event?.category || "N/A"}</td>
                         <td>{booking.date}</td>
                         <td>{booking.quantity}</td>
-                        <td>${booking.totalPrice?.toFixed(2) || "0.00"}</td>
+                        <td>₹{booking.totalPrice?.toFixed(2) || "0.00"}</td>
                         <td>
                           <span
                             className={`status-badge ${

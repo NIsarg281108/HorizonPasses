@@ -14,6 +14,9 @@ const EMPTY_FORM = {
   price: 0,
   totalTickets: 0,
   imageUrl: "",
+  imagePhotographerName: "",
+  imagePhotographerUrl: "",
+  imageSourceUrl: "",
   showtimes: "",
   roomTypes: "",
   facilities: "",
@@ -31,6 +34,9 @@ function toFormData(event) {
     price: event.price ?? 0,
     totalTickets: event.totalTickets ?? 0,
     imageUrl: event.imageUrl ?? "",
+    imagePhotographerName: event.imagePhotographerName ?? "",
+    imagePhotographerUrl: event.imagePhotographerUrl ?? "",
+    imageSourceUrl: event.imageSourceUrl ?? "",
     showtimes: Array.isArray(event.showtimes) ? event.showtimes.join(", ") : "",
     roomTypes: Array.isArray(event.roomTypes) ? event.roomTypes.join(", ") : "",
     facilities: Array.isArray(event.facilities)
@@ -46,14 +52,31 @@ function EditEvent() {
 
   const event = state.events.find((e) => e.id === id);
   const [formData, setFormData] = useState(() => toFormData(event));
+  const [submitError, setSubmitError] = useState("");
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value ?? "" }));
+    setFormData((prev) => ({
+      ...prev,
+      [name]: value ?? "",
+      ...(name === "imageUrl"
+        ? {
+            imagePhotographerName: "",
+            imagePhotographerUrl: "",
+            imageSourceUrl: "",
+          }
+        : {}),
+    }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (/^data:image\//i.test(formData.imageUrl.trim())) {
+      setSubmitError(
+        "Inline image data cannot be saved in the database. Choose an Unsplash photo or enter an image URL.",
+      );
+      return;
+    }
 
     const original = state.events.find((ev) => ev.id === id);
     const soldTickets = original
@@ -81,8 +104,13 @@ function EditEvent() {
         EDITORIAL_ASSETS.Movies,
     };
 
-    dispatch({ type: "UPDATE_EVENT", payload: updatedEvent });
-    navigate("/admin");
+    setSubmitError("");
+    try {
+      await dispatch({ type: "UPDATE_EVENT", payload: updatedEvent });
+      navigate("/admin");
+    } catch (error) {
+      setSubmitError(error.message || "Could not update the event.");
+    }
   };
 
   return (
@@ -92,7 +120,7 @@ function EditEvent() {
           <span className="hp-section-kicker">Admin Catalog</span>
           <h2 className="mb-1">Edit Event</h2>
           <p className="text-muted mb-0">
-            Update event details or refine its cover photography inline.
+            Update event details or choose a remotely hosted cover photo.
           </p>
         </div>
 
@@ -167,7 +195,7 @@ function EditEvent() {
               />
             </div>
             <div className="col-md-4">
-              <label className="form-label">Base Price ($)</label>
+              <label className="form-label">Base Price (₹)</label>
               <input
                 name="price"
                 type="number"
@@ -209,8 +237,14 @@ function EditEvent() {
                 category={formData.category}
                 venue={formData.venue}
                 currentImageUrl={formData.imageUrl}
-                onApplyImage={(url) =>
-                  setFormData((prev) => ({ ...prev, imageUrl: url ?? "" }))
+                onApplyImage={(url, photo) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    imageUrl: url ?? "",
+                    imagePhotographerName: photo?.photographerName || "",
+                    imagePhotographerUrl: photo?.photographerUrl || "",
+                    imageSourceUrl: photo?.sourceUrl || "",
+                  }))
                 }
               />
             </div>
@@ -251,6 +285,12 @@ function EditEvent() {
               </>
             )}
           </div>
+
+          {submitError && (
+            <div className="alert alert-danger mt-3" role="alert">
+              {submitError}
+            </div>
+          )}
 
           <div className="d-flex gap-2 mt-4">
             <button type="submit" className="btn btn-primary">

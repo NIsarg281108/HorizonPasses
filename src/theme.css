@@ -7197,6 +7197,7 @@ img {
 
 .hp-cover-studio-tabs {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 0.35rem;
 }
 
@@ -7247,6 +7248,75 @@ img {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+}
+
+.hp-unsplash-search {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.hp-unsplash-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(125px, 1fr));
+  gap: 0.7rem;
+  margin-top: 0.75rem;
+}
+
+.hp-unsplash-result {
+  min-width: 0;
+  padding: 0.45rem;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--bg-surface);
+}
+
+.hp-unsplash-result img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 7px;
+}
+
+.hp-unsplash-credit {
+  margin: 0.4rem 0;
+  font-size: 0.7rem;
+  line-height: 1.3;
+}
+
+.hp-photo-attribution {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  line-height: 1.35;
+}
+
+.hp-photo-attribution a,
+.hp-unsplash-credit a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.hp-photo-attribution.is-overlay {
+  position: absolute;
+  z-index: 4;
+  left: 0.7rem;
+  bottom: 0.65rem;
+  max-width: calc(100% - 1.4rem);
+  padding: 0.25rem 0.45rem;
+  border-radius: 6px;
+  background: rgba(8, 12, 24, 0.72);
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
+}
+
+.hp-trending-item {
+  min-width: 0;
+}
+
+.hp-trending-item .hp-trending-card {
+  width: 100%;
 }
 
 /* ---------- Admin Review Moderation Workbench (Gemini Decision 1) ---------- */
@@ -10195,17 +10265,23 @@ video {
 
 .hp-trailer-head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 0.75rem;
   flex-wrap: wrap;
 }
 
 .hp-trailer-title-group {
-  display: inline-flex;
-  align-items: center;
+  display: flex;
+  align-items: flex-start;
   gap: 0.65rem;
   color: var(--accent-primary);
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.hp-trailer-title-group > div {
+  min-width: 0;
 }
 
 .hp-trailer-heading {
@@ -10214,6 +10290,7 @@ video {
   font-weight: 700;
   color: var(--text-primary);
   line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 .hp-trailer-studio {
@@ -10224,6 +10301,8 @@ video {
   border-radius: 999px;
   background: var(--bg-elevated);
   border: 1px solid var(--border-color);
+  flex: 0 1 auto;
+  max-width: 100%;
 }
 
 .hp-trailer-frame {
@@ -10317,6 +10396,10 @@ video {
   color: #ffffff;
   letter-spacing: 0.01em;
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.65);
+  max-width: calc(100% - 2rem);
+  line-height: 1.35;
+  text-align: left;
+  pointer-events: none;
 }
 
 /* 23C. Independent Two-Column Scrolling on EventDetails (>= 1024px) */

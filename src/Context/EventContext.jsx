@@ -6,7 +6,7 @@ import {
   useEffect,
   useCallback,
 } from "react";
-import { eventsApi } from "../Services/api";
+import { eventsApi } from "../Services/Api";
 
 const EventContext = createContext(null);
 
@@ -49,6 +49,10 @@ function normalizeEvent(e) {
   return {
     ...e,
     id: e.id,
+    backendManaged: true,
+    customCover: Boolean(
+      typeof e.imageUrl === "string" && e.imageUrl.trim().length > 0,
+    ),
     showtimes:
       typeof e.showtimes === "string" && e.showtimes
         ? e.showtimes.split(",").map((s) => s.trim()).filter(Boolean)
@@ -85,6 +89,7 @@ function toBackendBody(event) {
   }
   // Don't send client-only fields
   delete body.customCover;
+  delete body.backendManaged;
   return body;
 }
 

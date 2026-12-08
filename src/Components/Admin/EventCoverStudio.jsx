@@ -4,10 +4,12 @@ import {
   CheckCircle2,
   ImagePlus,
   Loader2,
+  Search,
   Sparkles,
   Upload,
   Wand2,
 } from "lucide-react";
+import { unsplashApi } from "../../Services/Api";
 import {
   editStudioImage,
   generateStudioImage,
@@ -31,6 +33,44 @@ function EventCoverStudio({
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [unsplashQuery, setUnsplashQuery] = useState("");
+  const [unsplashPhotos, setUnsplashPhotos] = useState([]);
+  const [isSearchingPhotos, setIsSearchingPhotos] = useState(false);
+
+  const handleUnsplashSearch = async () => {
+    const query = unsplashQuery.trim() || [title, category].filter(Boolean).join(" ");
+    if (query.length < 2) {
+      setError("Enter at least two characters to search Unsplash.");
+      return;
+    }
+
+    setError("");
+    setNotice("");
+    setIsSearchingPhotos(true);
+    try {
+      const photos = await unsplashApi.search(query);
+      setUnsplashPhotos(photos || []);
+    } catch (err) {
+      setError(err.message || "Could not search Unsplash.");
+    } finally {
+      setIsSearchingPhotos(false);
+    }
+  };
+
+  const handleSelectUnsplashPhoto = async (photo) => {
+    setError("");
+    setNotice("");
+    setIsBusy(true);
+    try {
+      await unsplashApi.trackDownload(photo.downloadLocation);
+      onApplyImage(photo.imageUrl, photo);
+      setNotice(`Selected photo by ${photo.photographerName}.`);
+    } catch (err) {
+      setError(err.message || "Could not select this Unsplash photo.");
+    } finally {
+      setIsBusy(false);
+    }
+  };
 
   const handleAutofillPrompt = () => {
     const cleanTitle = title?.trim() || "Horizon Pass Signature Event";
@@ -64,7 +104,9 @@ function EventCoverStudio({
     reader.onloadend = () => {
       if (typeof reader.result === "string" && reader.result) {
         onApplyImage(reader.result);
-        setNotice("Custom image uploaded and applied to this event.");
+        setNotice(
+          "Preview only: image data is not saved. Choose an Unsplash result or use a direct image URL to save this listing.",
+        );
       }
     };
     reader.readAsDataURL(file);
@@ -111,9 +153,7 @@ function EventCoverStudio({
       }
       onApplyImage(data.imageDataUrl);
       setNotice(
-        studioMode === "generate"
-          ? "New cover generated and attached to this listing."
-          : "Cover image edited and updated.",
+        "Preview only: generated image data is not saved. Choose an Unsplash result or use a direct image URL to save this listing.",
       );
     } catch (err) {
       setError(err.message || "Could not update cover artwork.");
@@ -148,6 +188,14 @@ function EventCoverStudio({
             <Wand2 size={13} aria-hidden="true" />
             <span>Edit Current</span>
           </button>
+          <button
+            type="button"
+            className={`hp-mini-tab ${studioMode === "unsplash" ? "active" : ""}`}
+            onClick={() => setStudioMode("unsplash")}
+          >
+            <Search size={13} aria-hidden="true" />
+            <span>Unsplash</span>
+          </button>
         </div>
       </div>
 
@@ -161,60 +209,125 @@ function EventCoverStudio({
         </div>
 
         <div className="hp-cover-studio-form">
-          <textarea
-            className="form-control mb-2"
-            rows="3"
-            placeholder={
-              studioMode === "generate"
-                ? "Describe the cover artwork you want to generate..."
-                : "Describe how to edit the current cover photo..."
-            }
-            value={prompt ?? ""}
-            onChange={(e) => setPrompt(e.target.value)}
-          />
-
-          <div className="hp-cover-studio-actions">
-            <button
-              type="button"
-              className="btn btn-primary btn-sm hp-btn-icon"
-              onClick={handleRun}
-              disabled={isBusy}
-            >
-              {isBusy ? (
-                <>
-                  <Loader2 size={14} className="hp-spin" aria-hidden="true" />
-                  <span>Rendering...</span>
-                </>
-              ) : (
-                <>
-                  <Wand2 size={14} aria-hidden="true" />
-                  <span>
-                    {studioMode === "generate" ? "Generate Cover" : "Apply Edit"}
-                  </span>
-                </>
-              )}
-            </button>
-
-            <button
-              type="button"
-              className="btn btn-outline-secondary btn-sm hp-btn-icon"
-              onClick={handleAutofillPrompt}
-            >
-              <Sparkles size={14} aria-hidden="true" />
-              <span>Suggest Prompt</span>
-            </button>
-
-            <label className="btn btn-outline-secondary btn-sm hp-btn-icon mb-0">
-              <Upload size={14} aria-hidden="true" />
-              <span>Upload File</span>
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                onChange={handleFileUpload}
-                hidden
+          {studioMode === "unsplash" ? (
+            <>
+              <div className="hp-unsplash-search">
+                <input
+                  className="form-control"
+                  value={unsplashQuery}
+                  onChange={(e) => setUnsplashQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleUnsplashSearch();
+                    }
+                  }}
+                  placeholder={`Search photos (e.g. ${title || category})`}
+                  aria-label="Search Unsplash photos"
+                />
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm hp-btn-icon"
+                  onClick={handleUnsplashSearch}
+                  disabled={isSearchingPhotos}
+                >
+                  {isSearchingPhotos ? (
+                    <Loader2 size={14} className="hp-spin" aria-hidden="true" />
+                  ) : (
+                    <Search size={14} aria-hidden="true" />
+                  )}
+                  <span>{isSearchingPhotos ? "Searching..." : "Search"}</span>
+                </button>
+              </div>
+              <div className="hp-unsplash-results" aria-live="polite">
+                {unsplashPhotos.map((photo) => (
+                  <article className="hp-unsplash-result" key={photo.id}>
+                    <img src={photo.thumbnailUrl} alt="" loading="lazy" />
+                    <p className="hp-unsplash-credit">
+                      Photo by{" "}
+                      <a href={photo.photographerUrl} target="_blank" rel="noreferrer">
+                        {photo.photographerName}
+                      </a>{" "}
+                      on{" "}
+                      <a href={photo.sourceUrl} target="_blank" rel="noreferrer">
+                        Unsplash
+                      </a>
+                    </p>
+                    <button
+                      type="button"
+                      className="btn btn-outline-primary btn-sm"
+                      onClick={() => handleSelectUnsplashPhoto(photo)}
+                      disabled={isBusy}
+                    >
+                      Use photo
+                    </button>
+                  </article>
+                ))}
+                {!isSearchingPhotos && unsplashPhotos.length === 0 && (
+                  <p className="text-muted small mb-0">
+                    Search Unsplash to choose a remotely hosted cover. Only the image URL and attribution are saved.
+                  </p>
+                )}
+              </div>
+            </>
+          ) : (
+            <>
+              <textarea
+                className="form-control mb-2"
+                rows="3"
+                placeholder={
+                  studioMode === "generate"
+                    ? "Describe the cover artwork you want to generate..."
+                    : "Describe how to edit the current cover photo..."
+                }
+                value={prompt ?? ""}
+                onChange={(e) => setPrompt(e.target.value)}
               />
-            </label>
-          </div>
+
+              <div className="hp-cover-studio-actions">
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm hp-btn-icon"
+                  onClick={handleRun}
+                  disabled={isBusy}
+                >
+                  {isBusy ? (
+                    <>
+                      <Loader2 size={14} className="hp-spin" aria-hidden="true" />
+                      <span>Rendering...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Wand2 size={14} aria-hidden="true" />
+                      <span>
+                        {studioMode === "generate" ? "Generate Cover" : "Apply Edit"}
+                      </span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  className="btn btn-outline-secondary btn-sm hp-btn-icon"
+                  onClick={handleAutofillPrompt}
+                >
+                  <Sparkles size={14} aria-hidden="true" />
+                  <span>Suggest Prompt</span>
+                </button>
+
+                <label className="btn btn-outline-secondary btn-sm hp-btn-icon mb-0">
+                  <Upload size={14} aria-hidden="true" />
+                  <span>Upload File</span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={handleFileUpload}
+                    hidden
+                  />
+                </label>
+              </div>
+            </>
+          )}
 
           {error && (
             <div className="hp-inline-notice is-error mt-2">

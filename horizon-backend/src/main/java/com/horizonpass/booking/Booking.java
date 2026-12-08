@@ -6,6 +6,8 @@ import jakarta.persistence.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "bookings")
@@ -54,6 +56,14 @@ public class Booking {
     @Column(name = "booking_date", nullable = false)
     private LocalDateTime bookingDate = LocalDateTime.now();
 
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(
+            name = "booking_add_ons",
+            joinColumns = @JoinColumn(name = "booking_id"),
+            uniqueConstraints = @UniqueConstraint(columnNames = {"booking_id", "item_id"})
+    )
+    private List<BookingAddOn> addOns = new ArrayList<>();
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 
@@ -92,6 +102,11 @@ public class Booking {
 
     public LocalDateTime getBookingDate() { return bookingDate; }
     public void setBookingDate(LocalDateTime bookingDate) { this.bookingDate = bookingDate; }
+
+    public List<BookingAddOn> getAddOns() { return addOns; }
+    public void setAddOns(List<BookingAddOn> addOns) {
+        this.addOns = addOns == null ? new ArrayList<>() : new ArrayList<>(addOns);
+    }
 
     /** Convenience for JSON responses */
     public Long getUserId() {

@@ -94,7 +94,7 @@ function SemicircleArena({
                   }}
                   disabled={isTaken}
                   onClick={() => onToggleSeat(item.seat)}
-                  aria-label={`Seat ${item.seat}, ${item.sectionName}, $${item.secPrice}${
+                  aria-label={`Seat ${item.seat}, ${item.sectionName}, ₹${item.secPrice}${
                     isTaken ? ", taken" : ""
                   }`}
                   aria-pressed={isSelected}
@@ -157,7 +157,7 @@ function TieredGridArena({
               <div className="hp-seat-section-header">
                 <span className="hp-seat-section-name">{section.name}</span>
                 <span className="hp-seat-section-tier hp-tabular">
-                  {section.tier} · ${secPrice}
+                  {section.tier} · ₹{secPrice}
                 </span>
               </div>
 
@@ -188,7 +188,7 @@ function TieredGridArena({
                                 }`}
                                 disabled={isTaken}
                                 onClick={() => onToggleSeat(seat)}
-                                aria-label={`Seat ${seat}, ${section.name}, $${secPrice}${
+                                aria-label={`Seat ${seat}, ${section.name}, ₹${secPrice}${
                                   isTaken ? ", taken" : ""
                                 }`}
                                 aria-pressed={isSelected}

@@ -33,7 +33,7 @@ export function clearSession() {
 
 // FIX: safe query-string builder — skips undefined/null/empty values
 function buildUrl(path, params) {
-  if (!params) return `/api${path}`;
+  if (!params) return path;
   const qs = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     if (value !== undefined && value !== null && value !== "") {
@@ -41,7 +41,7 @@ function buildUrl(path, params) {
     }
   }
   const search = qs.toString();
-  return `/api${path}${search ? `?${search}` : ""}`;
+  return `${path}${search ? `?${search}` : ""}`;
 }
 
 /**
@@ -76,7 +76,7 @@ export async function api(path, options = {}) {
   }
 
   const text = await res.text();
-  let data = null;
+  let data;
   try {
     data = text ? JSON.parse(text) : null;
   } catch {
@@ -135,8 +135,7 @@ export const authApi = {
 
 // ---------- Events ----------
 export const eventsApi = {
-  list: (category) =>
-    api(buildUrl("/events", category ? { category } : null)),
+  list: (category) => api(buildUrl("/events", category ? { category } : null)),
 
   one: (id) => api(`/events/${encodeURIComponent(id)}`),
 
@@ -190,4 +189,16 @@ export const paymentApi = {
 export const tmdbApi = {
   search: (q) => api(buildUrl("/tmdb/search", { q })),
   movie: (id) => api(`/tmdb/movie/${encodeURIComponent(id)}`),
+};
+
+// ---------- Unsplash photo picker (admin-only backend routes) ----------
+export const unsplashApi = {
+  search: (query) =>
+    api(buildUrl("/admin/unsplash/search", { query, perPage: 8 })),
+
+  trackDownload: (downloadLocation) =>
+    api("/admin/unsplash/download", {
+      method: "POST",
+      body: JSON.stringify({ downloadLocation }),
+    }),
 };

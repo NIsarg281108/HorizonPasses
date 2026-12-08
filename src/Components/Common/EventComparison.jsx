@@ -17,7 +17,7 @@ function EventComparison({ events, onClose }) {
   }
 
   const formatPrice = (price, category) =>
-    category === "Resorts & Hotels" ? `$${price}/night` : `$${price}`;
+    category === "Resorts & Hotels" ? `₹${price}/night` : `₹${price}`;
 
   const renderStars = (eventId) => {
     const raw = Number(getAverageRating(eventId)) || 0;

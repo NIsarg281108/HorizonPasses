@@ -7,7 +7,6 @@ import {
   Plus,
   Smartphone,
   UtensilsCrossed,
-  Wallet,
   X,
 } from "lucide-react";
 import { useBookings } from "../../Context/BookingContext";
@@ -175,7 +174,7 @@ function FoodOrderModal({ bookingId, booking: bookingProp, onClose }) {
       });
       setIsPaying(false);
       showToast(
-        `Add-on order confirmed ($${totalSnapshot.toFixed(2)}).`,
+        `Add-on order confirmed (₹${totalSnapshot.toFixed(2)}).`,
         "success",
       );
       onClose();
@@ -241,7 +240,7 @@ function FoodOrderModal({ bookingId, booking: bookingProp, onClose }) {
                       <strong className="hp-food-name">{item.name}</strong>
                     </div>
                     <span className="hp-food-price hp-tabular">
-                      ${item.price}
+                      ₹{item.price}
                     </span>
                   </label>
 
@@ -305,7 +304,6 @@ function FoodOrderModal({ bookingId, booking: bookingProp, onClose }) {
               {[
                 { id: "credit", label: "Card", icon: CreditCard },
                 { id: "upi", label: "UPI QR", icon: Smartphone },
-                { id: "paypal", label: "PayPal", icon: Wallet },
               ].map((opt) => {
                 const Icon = opt.icon;
                 const active = paymentMethod === opt.id;
@@ -390,7 +388,7 @@ function FoodOrderModal({ bookingId, booking: bookingProp, onClose }) {
                       referrerPolicy="no-referrer"
                     />
                     <p className="small mb-0 hp-tabular">
-                      UPI ID: <strong>{MERCHANT_UPI_ID}</strong> · $
+                      UPI ID: <strong>{MERCHANT_UPI_ID}</strong> · ₹
                       {total.toFixed(2)}
                     </p>
                   </>
@@ -402,19 +400,13 @@ function FoodOrderModal({ bookingId, booking: bookingProp, onClose }) {
               </div>
             )}
 
-            {paymentMethod === "paypal" && (
-              <p className="text-muted small mt-2 mb-0">
-                Your order will be authorized securely with your linked PayPal
-                account.
-              </p>
-            )}
           </div>
         </div>
 
         <div className="hp-modal-footer">
           <div className="hp-modal-total hp-tabular">
             <span className="text-muted small">Order total</span>
-            <strong>${total.toFixed(2)}</strong>
+            <strong>₹{total.toFixed(2)}</strong>
           </div>
           <div className="hp-modal-actions">
             <button
@@ -431,7 +423,7 @@ function FoodOrderModal({ bookingId, booking: bookingProp, onClose }) {
               onClick={handlePlaceOrder}
               disabled={isPaying}
             >
-              {isPaying ? "Processing..." : `Confirm · $${total.toFixed(2)}`}
+              {isPaying ? "Processing..." : `Confirm · ₹${total.toFixed(2)}`}
             </button>
           </div>
         </div>

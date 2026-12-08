@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router";
 import {
   Calendar,
   Clock,
-  DollarSign,
+  IndianRupee,
   Heart,
   LayoutDashboard,
   LogOut,
@@ -22,6 +22,7 @@ import { useWishlist } from "../Context/WishlistContext";
 import { useEvents } from "../Context/EventContext";
 import { useReviews } from "../Context/ReviewContext";
 import EventCard from "../Components/Common/EventCard";
+import PhotoAttribution from "../Components/Common/PhotoAttribution";
 import AccountSettings from "../Components/Profile/AccountSettings";
 import FoodOrderModal from "../Components/Profile/FoodOrderModal";
 import PrintableTicket from "../Components/Profile/PrintableTicket";
@@ -196,11 +197,11 @@ function Profile() {
         </div>
         <div className="stat-card">
           <div className="stat-icon hp-stat-icon">
-            <DollarSign size={20} strokeWidth={1.8} />
+            <IndianRupee size={20} strokeWidth={1.8} />
           </div>
           <div className="stat-content">
             <div className="stat-number hp-tabular">
-              ${stats.totalSpent.toFixed(2)}
+              ₹{stats.totalSpent.toFixed(2)}
             </div>
             <div className="stat-label">Total Spent</div>
           </div>
@@ -372,7 +373,7 @@ function Profile() {
                         </span>
                       </div>
                       <div className="booking-price hp-tabular">
-                        ${booking.totalPrice?.toFixed(2) || "0.00"}
+                        ₹{booking.totalPrice?.toFixed(2) || "0.00"}
                       </div>
                     </Link>
                   ))}
@@ -439,6 +440,13 @@ function Profile() {
                       >
                         {booking.title}
                       </Link>
+                      <PhotoAttribution
+                        event={
+                          eventState.events.find(
+                            (item) => String(item.id) === String(booking.eventId),
+                          ) || booking
+                        }
+                      />
 
                       <div className="hp-pass-meta">
                         <span>
@@ -474,7 +482,7 @@ function Profile() {
                       <div className="hp-pass-total hp-tabular">
                         <span className="hp-pass-total-label">Paid</span>
                         <strong>
-                          ${booking.totalPrice?.toFixed(2) || "0.00"}
+                          ₹{booking.totalPrice?.toFixed(2) || "0.00"}
                         </strong>
                       </div>
 

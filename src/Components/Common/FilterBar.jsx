@@ -102,7 +102,7 @@ function FilterBar({
           </div>
 
           <div className="hp-top-filter-field hp-top-filter-price">
-            <label className="hp-top-filter-label">Price ($)</label>
+            <label className="hp-top-filter-label">Price (₹)</label>
             <div className="hp-price-range-pair">
               <input
                 type="number"
@@ -202,7 +202,7 @@ function FilterBar({
         </div>
 
         <div className="filter-section">
-          <label className="filter-label">Price ($)</label>
+          <label className="filter-label">Price (₹)</label>
           <div className="d-flex gap-2">
             <input
               type="number"

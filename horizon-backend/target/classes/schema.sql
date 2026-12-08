@@ -59,6 +59,17 @@ CREATE TABLE IF NOT EXISTS bookings (
     CONSTRAINT fk_booking_event FOREIGN KEY (event_id) REFERENCES events(id)
 );
 
+CREATE TABLE IF NOT EXISTS booking_add_ons (
+    booking_id BIGINT       NOT NULL,
+    item_id    VARCHAR(20)  NOT NULL,
+    name       VARCHAR(120) NOT NULL,
+    category   VARCHAR(40),
+    quantity   INT          NOT NULL,
+    unit_price DECIMAL(10,2) NOT NULL,
+    PRIMARY KEY (booking_id, item_id),
+    CONSTRAINT fk_add_on_booking FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE CASCADE
+);
+
 -- BOOKED SEATS (unique constraint prevents double-booking)
 CREATE TABLE IF NOT EXISTS booked_seats (
     id          BIGINT AUTO_INCREMENT PRIMARY KEY,

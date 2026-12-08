@@ -12,7 +12,7 @@ export const mockCoupons = [
     type: "flat",
     value: 5,
     minTickets: 1,
-    description: "$5 off your order",
+    description: "₹5 off your order",
   },
   {
     code: "GROUP20",

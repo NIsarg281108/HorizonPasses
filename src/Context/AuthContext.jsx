@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useContext, useState, useEffect, useCallback } from "react";
-import { authApi, getStoredUser, getToken, saveSession, clearSession } from "../Services/api";
+import { authApi, getStoredUser, getToken, saveSession, clearSession } from "../Services/Api";
 
 const AuthContext = createContext(null);
 

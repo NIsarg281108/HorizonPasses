@@ -1,17 +1,22 @@
 package com.horizonpass.event;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 import java.util.List;
 import java.util.Map;
 
 /**
- * Looks up a movie on TMDB by title and fills imageUrl + trailerUrl when missing.
+ * Looks up a movie on TMDB by title and fills imageUrl, trailerUrl, and tmdbId.
  */
 @Service
 public class TmdbEnrichmentService {
+
+    private static final Logger log = LoggerFactory.getLogger(TmdbEnrichmentService.class);
 
     private final RestClient restClient;
     private final String apiKey;
@@ -27,9 +32,16 @@ public class TmdbEnrichmentService {
         this.restClient = RestClient.builder().baseUrl(baseUrl).build();
     }
 
-    @SuppressWarnings("unchecked")
     public void enrichMovie(Event event) {
-        if (apiKey == null || apiKey.isBlank()) return;
+        enrichMovie(event, false);
+    }
+
+    @SuppressWarnings("unchecked")
+    public void enrichMovie(Event event, boolean replaceExistingMedia) {
+        if (apiKey == null || apiKey.isBlank()) {
+            log.warn("TMDB_API_KEY is not configured; movie media was not enriched for '{}'.", event.getTitle());
+            return;
+        }
         if (event.getTitle() == null || event.getTitle().isBlank()) return;
 
         try {
@@ -50,17 +62,17 @@ public class TmdbEnrichmentService {
             Integer tmdbId = first.get("id") instanceof Number n ? n.intValue() : null;
             event.setTmdbId(tmdbId);
 
-            if ((event.getImageUrl() == null || event.getImageUrl().isBlank())
+            if ((replaceExistingMedia || event.getImageUrl() == null || event.getImageUrl().isBlank())
                     && first.get("poster_path") != null) {
                 event.setImageUrl(imageBase + first.get("poster_path"));
             }
 
-            if (tmdbId != null && (event.getTrailerUrl() == null || event.getTrailerUrl().isBlank())) {
+            if (tmdbId != null && (replaceExistingMedia || event.getTrailerUrl() == null || event.getTrailerUrl().isBlank())) {
                 String trailer = fetchTrailer(tmdbId);
                 if (trailer != null) event.setTrailerUrl(trailer);
             }
-        } catch (Exception ignored) {
-            // Non-fatal: event can still be saved without TMDB data
+        } catch (RestClientException ex) {
+            log.warn("TMDB lookup failed for '{}': {}", event.getTitle(), ex.getMessage());
         }
     }
 
@@ -87,7 +99,8 @@ public class TmdbEnrichmentService {
                     return "https://www.youtube.com/watch?v=" + v.get("key");
                 }
             }
-        } catch (Exception ignored) {
+        } catch (RestClientException ex) {
+            log.warn("TMDB trailer lookup failed for movie {}: {}", tmdbId, ex.getMessage());
         }
         return null;
     }

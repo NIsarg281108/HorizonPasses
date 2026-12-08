@@ -45,6 +45,15 @@ public class Event {
     @Column(length = 1000)
     private String imageUrl;
 
+    @Column(length = 120)
+    private String imagePhotographerName;
+
+    @Column(length = 500)
+    private String imagePhotographerUrl;
+
+    @Column(length = 500)
+    private String imageSourceUrl;
+
     /** YouTube / TMDB trailer link */
     @Column(length = 1000)
     private String trailerUrl;
@@ -96,6 +105,15 @@ public class Event {
 
     public String getImageUrl() { return imageUrl; }
     public void setImageUrl(String imageUrl) { this.imageUrl = imageUrl; }
+
+    public String getImagePhotographerName() { return imagePhotographerName; }
+    public void setImagePhotographerName(String imagePhotographerName) { this.imagePhotographerName = imagePhotographerName; }
+
+    public String getImagePhotographerUrl() { return imagePhotographerUrl; }
+    public void setImagePhotographerUrl(String imagePhotographerUrl) { this.imagePhotographerUrl = imagePhotographerUrl; }
+
+    public String getImageSourceUrl() { return imageSourceUrl; }
+    public void setImageSourceUrl(String imageSourceUrl) { this.imageSourceUrl = imageSourceUrl; }
 
     public String getTrailerUrl() { return trailerUrl; }
     public void setTrailerUrl(String trailerUrl) { this.trailerUrl = trailerUrl; }

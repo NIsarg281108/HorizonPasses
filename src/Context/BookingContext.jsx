@@ -6,7 +6,7 @@ import {
   useEffect,
   useCallback,
 } from "react";
-import { bookingsApi } from "../Services/api";
+import { bookingsApi } from "../Services/Api";
 import { useAuth } from "./AuthContext";
 
 const BookingContext = createContext(null);
@@ -64,6 +64,30 @@ function normalizeBooking(b) {
       : Array.isArray(b.seats)
         ? b.seats
         : [];
+  const addOnItems = Array.isArray(b.addOns)
+    ? b.addOns.map((addOn) => ({
+        id: addOn.itemId,
+        name: addOn.name,
+        category: addOn.category,
+        quantity: Number(addOn.quantity),
+        price: Number(addOn.unitPrice),
+      }))
+    : [];
+  const persistedFoodOrders =
+    addOnItems.length > 0
+      ? [
+          {
+            items: addOnItems,
+            total: addOnItems.reduce(
+              (sum, item) => sum + item.price * item.quantity,
+              0,
+            ),
+            orderDate: b.bookingDate,
+            status: b.status === "confirmed" ? "paid" : "pending",
+            paymentMethod: "razorpay",
+          },
+        ]
+      : [];
 
   return {
     ...b,
@@ -74,7 +98,13 @@ function normalizeBooking(b) {
     category: b.category || b.event?.category || "",
     venue: b.venue || b.event?.venue || "",
     imageUrl: b.imageUrl || b.event?.imageUrl || "",
+    imagePhotographerName:
+      b.imagePhotographerName || b.event?.imagePhotographerName || "",
+    imagePhotographerUrl:
+      b.imagePhotographerUrl || b.event?.imagePhotographerUrl || "",
+    imageSourceUrl: b.imageSourceUrl || b.event?.imageSourceUrl || "",
     seats,
+    foodOrders: b.foodOrders || persistedFoodOrders,
     status: b.status || "confirmed",
   };
 }
@@ -106,7 +136,7 @@ export function BookingProvider({ children }) {
 
   /**
    * Create a booking on the backend.
-   * body: { eventId, date, time, tier, seats: string[], quantity, totalPrice, couponCode? }
+   * body: { eventId, date, time, tier, seats, quantity, couponCode, addOns }
    */
   const createBooking = useCallback(async (body) => {
     const created = await bookingsApi.create(body);

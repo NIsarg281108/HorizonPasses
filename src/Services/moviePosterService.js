@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-const SESSION_CACHE_KEY = "hp_movie_poster_cache_v1";
+const SESSION_CACHE_KEY = "hp_movie_poster_cache_v2";
 const memoryCache = new Map();
 const inflightRequests = new Map();
 
@@ -137,7 +137,7 @@ export function normalizeMovieTitle(rawTitle = "") {
 
 /**
  * Dynamically fetches high-resolution movie poster & film stills from the
- * Horizon Pass backend API (/api/movies/poster?title=...) with caching & deduplication.
+ * TMDB search through the Horizon Pass backend, with caching and deduplication.
  */
 export async function fetchMoviePosterByTitle(title) {
   const cleaned = normalizeMovieTitle(title) || String(title || "").trim();
@@ -160,20 +160,32 @@ export async function fetchMoviePosterByTitle(title) {
     return inflightRequests.get(cacheKey);
   }
 
-  const req = fetch(
-    `/api/movies/poster?title=${encodeURIComponent(cleaned)}`,
-    { headers: { Accept: "application/json" } },
-  )
+  const req = fetch(`/api/tmdb/search?q=${encodeURIComponent(cleaned)}`, {
+    headers: { Accept: "application/json" },
+  })
     .then(async (res) => {
       if (!res.ok) return { found: false, posterUrl: null, gallery: [] };
       const data = await res.json();
+      const results = Array.isArray(data?.results) ? data.results : [];
+      const match = results.find(
+        (movie) => movie?.poster_path || movie?.backdrop_path,
+      );
+      const posterUrl = match?.poster_path
+        ? `https://image.tmdb.org/t/p/w780${match.poster_path}`
+        : match?.backdrop_path
+          ? `https://image.tmdb.org/t/p/w1280${match.backdrop_path}`
+          : null;
+      const gallery = results
+        .flatMap((movie) => [movie?.backdrop_path, movie?.poster_path])
+        .filter(Boolean)
+        .map((path) => `https://image.tmdb.org/t/p/w1280${path}`);
       const normalized = {
-        found: Boolean(data?.found && data?.posterUrl),
-        source: data?.source || "none",
-        matchedTitle: data?.matchedTitle || cleaned,
-        year: data?.year || null,
-        posterUrl: data?.posterUrl || null,
-        gallery: Array.isArray(data?.gallery) ? data.gallery.filter(Boolean) : [],
+        found: Boolean(posterUrl),
+        source: posterUrl ? "tmdb" : "none",
+        matchedTitle: match?.title || cleaned,
+        year: match?.release_date?.slice(0, 4) || null,
+        posterUrl,
+        gallery: [...new Set([posterUrl, ...gallery].filter(Boolean))].slice(0, 4),
       };
       memoryCache.set(cacheKey, normalized);
       saveSessionCache(cacheKey, normalized);
@@ -190,7 +202,7 @@ export async function fetchMoviePosterByTitle(title) {
 
 /**
  * React hook that dynamically fetches high-resolution movie poster & gallery stills
- * for any Movie event (including newly added Admin movie titles) via /api/movies/poster.
+ * for any Movie event (including newly added Admin movie titles) via TMDB search.
  */
 export function useDynamicMoviePoster(event, { enabled = true } = {}) {
   const isMovie = event?.category === "Movies";

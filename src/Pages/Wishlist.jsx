@@ -2,6 +2,7 @@ import { useWishlist } from "../Context/WishlistContext";
 import { useEvents } from "../Context/EventContext";
 import { useReviews } from "../Context/ReviewContext";
 import { Link } from "react-router";
+import PhotoAttribution from "../Components/Common/PhotoAttribution";
 import { Heart, BarChart3, Star, MapPin, Calendar, Trash2 } from "lucide-react";
 import EventComparison from "../Components/Common/EventComparison";
 import { handleImageError } from "../Data/eventImages";
@@ -62,7 +63,7 @@ function Wishlist() {
               </span>
               <span className="summary-item hp-tabular">
                 <strong>
-                  $
+                  ₹
                   {wishlistEvents
                     .reduce((sum, event) => sum + event.price, 0)
                     .toFixed(2)}
@@ -132,13 +133,14 @@ function Wishlist() {
                         </span>
                       </div>
                       <div className="wishlist-item-price hp-tabular">
-                        <span className="price-amount">${event.price}</span>
+                        <span className="price-amount">₹{event.price}</span>
                         {event.category === "Resorts & Hotels" && (
                           <span className="price-unit">/night</span>
                         )}
                       </div>
                     </div>
                   </Link>
+                  <PhotoAttribution event={event} />
                   <button
                     type="button"
                     className="btn btn-outline-danger btn-sm wishlist-remove-btn hp-btn-inline-icon"

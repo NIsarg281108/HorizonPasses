@@ -53,7 +53,7 @@ function Ticket({ booking, seat, code, bars, pricePerTicket }) {
             </div>
             <div>
               <span>Price</span>
-              <strong>${pricePerTicket.toFixed(2)}</strong>
+              <strong>₹{pricePerTicket.toFixed(2)}</strong>
             </div>
           </div>
         </div>

@@ -11,8 +11,8 @@ const PROCESSED_KEY = "horizon_processed_payments";
 
 function PaymentSuccess() {
   const location = useLocation();
-  const { bookingData, paymentId } = location.state || {};
-  const { dispatch } = useBookings();
+  const { bookingData, paymentId, persistedBookingId } = location.state || {};
+  const { dispatch, refresh } = useBookings();
   const { dispatch: eventDispatch } = useEvents();
   const { user } = useAuth();
   const hasRun = useRef(false);
@@ -29,25 +29,36 @@ function PaymentSuccess() {
       JSON.stringify([...processed, paymentId]),
     );
 
-    const { initialFoodOrder, ...cleanBooking } = bookingData;
+    if (persistedBookingId) {
+      refresh();
+    } else {
+      const { initialFoodOrder, ...cleanBooking } = bookingData;
+      const newBooking = {
+        ...cleanBooking,
+        id: Date.now().toString(),
+        userId: user.id,
+        bookingDate: new Date().toISOString().split("T")[0],
+        status: "confirmed",
+        barcode: Math.random().toString().substring(2, 12),
+        foodOrders: initialFoodOrder ? [initialFoodOrder] : [],
+      };
+      dispatch({ type: "ADD_BOOKING", payload: newBooking });
+    }
 
-    const newBooking = {
-      ...cleanBooking,
-      id: Date.now().toString(),
-      userId: user.id,
-      bookingDate: new Date().toISOString().split("T")[0],
-      status: "confirmed",
-      barcode: Math.random().toString().substring(2, 12),
-      foodOrders: initialFoodOrder ? [initialFoodOrder] : [],
-    };
-
-    dispatch({ type: "ADD_BOOKING", payload: newBooking });
     confirmBookingTickets(
       eventDispatch,
       bookingData.eventId,
       bookingData.quantity,
     );
-  }, [bookingData, paymentId, user, dispatch, eventDispatch]);
+  }, [
+    bookingData,
+    paymentId,
+    persistedBookingId,
+    user,
+    dispatch,
+    refresh,
+    eventDispatch,
+  ]);
 
   if (!bookingData) {
     return (
@@ -119,7 +130,8 @@ function PaymentSuccess() {
           <div className="confirm-item total">
             <span className="confirm-label">Total Paid</span>
             <span className="confirm-value total-amount">
-              ${Number(bookingData.totalPrice || 0).toFixed(2)}
+              ₹
+              {Number(bookingData.totalPrice || 0).toFixed(2)}
             </span>
           </div>
         </div>

@@ -12,14 +12,41 @@ import {
   Smartphone,
   Tag,
   UtensilsCrossed,
-  Wallet,
 } from "lucide-react";
 import { findCoupon, calculateDiscount } from "../Data/mockCoupons";
 import { getMenuForBooking } from "../Data/mockFoodMenu";
 import { handleImageError } from "../Data/eventImages";
+import PhotoAttribution from "../Components/Common/PhotoAttribution";
+import { bookingsApi, paymentApi } from "../Services/Api";
 
 const MERCHANT_UPI_ID = "9987645607@fam";
 const MERCHANT_NAME = "Horizon Pass";
+const RAZORPAY_SCRIPT_URL = "https://checkout.razorpay.com/v1/checkout.js";
+
+function loadRazorpayScript() {
+  if (window.Razorpay) return Promise.resolve();
+
+  return new Promise((resolve, reject) => {
+    const existingScript = document.querySelector(
+      `script[src="${RAZORPAY_SCRIPT_URL}"]`,
+    );
+    if (existingScript) {
+      existingScript.addEventListener("load", resolve, { once: true });
+      existingScript.addEventListener(
+        "error",
+        () => reject(new Error("Could not load Razorpay Checkout.")),
+        { once: true },
+      );
+      return;
+    }
+
+    const script = document.createElement("script");
+    script.src = RAZORPAY_SCRIPT_URL;
+    script.onload = resolve;
+    script.onerror = () => reject(new Error("Could not load Razorpay Checkout."));
+    document.body.appendChild(script);
+  });
+}
 
 function Checkout() {
   const location = useLocation();
@@ -27,7 +54,7 @@ function Checkout() {
   const { bookingData } = location.state || {};
 
   const [currentStep, setCurrentStep] = useState(1);
-  const [paymentMethod, setPaymentMethod] = useState("credit");
+  const [paymentMethod, setPaymentMethod] = useState("razorpay");
   const [isProcessing, setIsProcessing] = useState(false);
 
   // Category-specific food & hospitality add-ons selected inline during Checkout Step 1
@@ -65,6 +92,7 @@ function Checkout() {
   const subtotal = ticketSubtotal + addOnsTotal;
   const discount = calculateDiscount(appliedCoupon, subtotal, quantity);
   const finalTotal = Math.max(0, subtotal - discount);
+  const currencySymbol = "₹";
 
   const booking = bookingData
     ? {
@@ -226,7 +254,7 @@ function Checkout() {
     }
   };
 
-  const handlePayment = () => {
+  const handlePayment = async () => {
     if (isProcessing) return;
     if (!agreedToTerms) {
       setErrors({
@@ -235,6 +263,117 @@ function Checkout() {
       return;
     }
     setErrors({});
+
+    if (paymentMethod === "razorpay") {
+      setIsProcessing(true);
+      let serverBooking = null;
+      let checkoutOpened = false;
+      let paymentResponseReceived = false;
+
+      const cancelUnpaidBooking = async (bookingId) => {
+        try {
+          await bookingsApi.cancel(bookingId);
+        } catch (error) {
+          setErrors({
+            payment: `Could not release the reserved booking: ${error.message}`,
+          });
+        }
+      };
+
+      try {
+        await loadRazorpayScript();
+        serverBooking = await bookingsApi.create({
+          eventId: bookingData.eventId,
+          date: bookingData.date,
+          time: bookingData.time,
+          tier: bookingData.tier,
+          seats: bookingData.seats || [],
+          quantity: bookingData.quantity,
+          couponCode: booking.couponCode,
+          addOns: selectedAddOns.map(({ id, quantity: addOnQuantity }) => ({
+            id,
+            quantity: addOnQuantity,
+          })),
+        });
+
+        const serverAmount = Number(serverBooking.totalPrice);
+        if (!Number.isFinite(serverAmount) || serverAmount <= 0) {
+          throw new Error("The server returned an invalid booking amount.");
+        }
+        if (Math.round(serverAmount * 100) !== Math.round(finalTotal * 100)) {
+          await cancelUnpaidBooking(serverBooking.id);
+          serverBooking = null;
+          throw new Error(
+            "The server checkout total differs from the displayed total. Please refresh and try again.",
+          );
+        }
+
+        const order = await paymentApi.createOrder(
+          serverAmount,
+          serverBooking.id,
+          "razorpay",
+        );
+        const checkout = new window.Razorpay({
+          key: order.keyId,
+          amount: order.amount,
+          currency: order.currency,
+          name: "Horizon Pass",
+          description: `${booking.title} · ${booking.quantity} ${
+            booking.quantity === 1 ? "pass" : "passes"
+          }`,
+          order_id: order.orderId,
+          handler: async (response) => {
+            paymentResponseReceived = true;
+            try {
+              await paymentApi.confirm({
+                paymentId: order.paymentId,
+                razorpayOrderId: response.razorpay_order_id,
+                razorpayPaymentId: response.razorpay_payment_id,
+                razorpaySignature: response.razorpay_signature,
+              });
+              navigate("/payment-success", {
+                state: {
+                  bookingData: {
+                    ...booking,
+                    id: serverBooking.id,
+                    eventId: bookingData.eventId,
+                    totalPrice: serverAmount,
+                    currency: "INR",
+                  },
+                  paymentId: order.paymentId,
+                  persistedBookingId: serverBooking.id,
+                },
+              });
+            } catch (error) {
+              setErrors({
+                payment: `Payment was received, but confirmation failed: ${error.message}`,
+              });
+            } finally {
+              setIsProcessing(false);
+            }
+          },
+          modal: {
+            ondismiss: async () => {
+              if (!paymentResponseReceived && serverBooking) {
+                await cancelUnpaidBooking(serverBooking.id);
+              }
+              setIsProcessing(false);
+            },
+          },
+          theme: { color: "#5b4bdb" },
+        });
+        checkout.open();
+        checkoutOpened = true;
+      } catch (error) {
+        if (serverBooking && !checkoutOpened && !paymentResponseReceived) {
+          await cancelUnpaidBooking(serverBooking.id);
+        }
+        setErrors({ payment: error.message || "Unable to start Razorpay payment." });
+        setIsProcessing(false);
+      }
+      return;
+    }
+
     setIsProcessing(true);
 
     setTimeout(() => {
@@ -259,11 +398,11 @@ function Checkout() {
   ];
 
   const paymentLabel =
-    paymentMethod === "credit"
+    paymentMethod === "razorpay"
+      ? "Razorpay (Test)"
+      : paymentMethod === "credit"
       ? "Credit / Debit Card"
-      : paymentMethod === "upi"
-        ? "UPI Payment"
-        : "PayPal";
+      : "UPI Payment";
 
   return (
     <div className="checkout-page hp-checkout-page">
@@ -332,6 +471,7 @@ function Checkout() {
                   />
                   <div className="order-details">
                     <h3>{booking.title}</h3>
+                    <PhotoAttribution event={booking} />
                     <p className="order-meta">
                       {booking.venue} · {booking.date} · {booking.time}
                     </p>
@@ -372,7 +512,8 @@ function Checkout() {
                     </div>
                     {selectedAddOns.length > 0 && (
                       <span className="hp-addons-running hp-tabular">
-                        +${addOnsTotal.toFixed(2)} added
+                        +{currencySymbol}
+                        {addOnsTotal.toFixed(2)} added
                       </span>
                     )}
                   </div>
@@ -406,7 +547,8 @@ function Checkout() {
                               </strong>
                             </div>
                             <span className="hp-food-price hp-tabular">
-                              ${item.price}
+                              {currencySymbol}
+                              {item.price}
                             </span>
                           </label>
 
@@ -459,7 +601,7 @@ function Checkout() {
                       id="coupon"
                       type="text"
                       className="form-control"
-                      placeholder="Try SAVE10 or WELCOME20"
+                      placeholder="Try HORIZON10, SAVE5 or GROUP20"
                       value={couponInput ?? ""}
                       onChange={(e) => setCouponInput(e.target.value ?? "")}
                       disabled={!!appliedCoupon}
@@ -494,30 +636,30 @@ function Checkout() {
                     <span>
                       Passes ({quantity}× {booking.tier})
                     </span>
-                    <span>${ticketSubtotal.toFixed(2)}</span>
+                    <span>{currencySymbol}{ticketSubtotal.toFixed(2)}</span>
                   </div>
                   {addOnsTotal > 0 && (
                     <div className="breakdown-row">
                       <span>
                         {addOnMenu.heading} ({selectedAddOns.length})
                       </span>
-                      <span>${addOnsTotal.toFixed(2)}</span>
+                      <span>{currencySymbol}{addOnsTotal.toFixed(2)}</span>
                     </div>
                   )}
                   {discount > 0 && (
                     <div className="breakdown-row discount">
                       <span>Discount ({appliedCoupon.code})</span>
-                      <span>−${discount.toFixed(2)}</span>
+                      <span>−{currencySymbol}{discount.toFixed(2)}</span>
                     </div>
                   )}
                   <div className="breakdown-row">
                     <span>Service fee</span>
-                    <span>$0.00</span>
+                    <span>{currencySymbol}0.00</span>
                   </div>
                   <div className="breakdown-row total">
                     <strong>Total</strong>
                     <strong className="total-amount">
-                      ${finalTotal.toFixed(2)}
+                      {currencySymbol}{finalTotal.toFixed(2)}
                     </strong>
                   </div>
                 </div>
@@ -553,6 +695,39 @@ function Checkout() {
               </div>
 
               <div className="payment-methods">
+                <div
+                  role="button"
+                  tabIndex={0}
+                  className={`payment-method ${
+                    paymentMethod === "razorpay" ? "active" : ""
+                  }`}
+                  onClick={() => handlePaymentMethodChange("razorpay")}
+                  onKeyDown={(e) =>
+                    e.key === "Enter" && handlePaymentMethodChange("razorpay")
+                  }
+                >
+                  <div className="payment-icon hp-pay-icon">
+                    <CreditCard size={20} strokeWidth={1.8} />
+                  </div>
+                  <div className="payment-info">
+                    <strong>Razorpay</strong>
+                    <p className="text-muted mb-0">
+                      Secure card, UPI, and wallet checkout · Test mode
+                    </p>
+                  </div>
+                  <div className="payment-radio">
+                    <input
+                      type="radio"
+                      name="payment"
+                      value="razorpay"
+                      checked={paymentMethod === "razorpay"}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={() => handlePaymentMethodChange("razorpay")}
+                      aria-label="Razorpay test payment"
+                    />
+                  </div>
+                </div>
+
                 <div
                   role="button"
                   tabIndex={0}
@@ -619,38 +794,6 @@ function Checkout() {
                   </div>
                 </div>
 
-                <div
-                  role="button"
-                  tabIndex={0}
-                  className={`payment-method ${
-                    paymentMethod === "paypal" ? "active" : ""
-                  }`}
-                  onClick={() => handlePaymentMethodChange("paypal")}
-                  onKeyDown={(e) =>
-                    e.key === "Enter" && handlePaymentMethodChange("paypal")
-                  }
-                >
-                  <div className="payment-icon hp-pay-icon">
-                    <Wallet size={20} strokeWidth={1.8} />
-                  </div>
-                  <div className="payment-info">
-                    <strong>PayPal</strong>
-                    <p className="text-muted mb-0">
-                      Fast checkout with your PayPal account
-                    </p>
-                  </div>
-                  <div className="payment-radio">
-                    <input
-                      type="radio"
-                      name="payment"
-                      value="paypal"
-                      checked={paymentMethod === "paypal"}
-                      onClick={(e) => e.stopPropagation()}
-                      onChange={() => handlePaymentMethodChange("paypal")}
-                      aria-label="PayPal"
-                    />
-                  </div>
-                </div>
               </div>
 
               {paymentMethod === "credit" && (
@@ -762,17 +905,20 @@ function Checkout() {
                       <strong>Merchant UPI ID:</strong> {MERCHANT_UPI_ID}
                     </p>
                     <p>
-                      <strong>Amount:</strong> ${finalTotal.toFixed(2)}
+                      <strong>Amount:</strong> {currencySymbol}
+                      {finalTotal.toFixed(2)}
                     </p>
                   </div>
                 </div>
               )}
 
-              {paymentMethod === "paypal" && (
-                <div className="paypal-details">
-                  <div className="alert alert-info mb-0">
-                    You will confirm your PayPal authorization on the next step.
-                  </div>
+              {paymentMethod === "razorpay" && (
+                <div className="alert alert-info mb-0">
+                  Razorpay opens its secure checkout in test mode. Your
+                  payment is confirmed by the backend after signature
+                  verification. The amount must match the server-verified
+                  ticket total; coupon and add-on adjustments are not yet
+                  supported by the payment backend.
                 </div>
               )}
 
@@ -846,7 +992,7 @@ function Checkout() {
                       {selectedAddOns
                         .map((a) => `${a.quantity}× ${a.name}`)
                         .join(", ")}{" "}
-                      (${addOnsTotal.toFixed(2)})
+                      ({currencySymbol}{addOnsTotal.toFixed(2)})
                     </span>
                   </div>
                 )}
@@ -856,7 +1002,7 @@ function Checkout() {
                       Discount ({appliedCoupon.code})
                     </span>
                     <span className="confirm-value">
-                      −${discount.toFixed(2)}
+                      −{currencySymbol}{discount.toFixed(2)}
                     </span>
                   </div>
                 )}
@@ -867,7 +1013,7 @@ function Checkout() {
                 <div className="confirm-item total">
                   <span className="confirm-label">Total due</span>
                   <span className="confirm-value total-amount">
-                    ${finalTotal.toFixed(2)}
+                    {currencySymbol}{finalTotal.toFixed(2)}
                   </span>
                 </div>
               </div>
@@ -894,6 +1040,12 @@ function Checkout() {
                   </p>
                 )}
               </div>
+              {errors.payment && (
+                <p className="hp-inline-notice is-error mt-2 mb-0">
+                  <AlertCircle size={14} aria-hidden="true" />
+                  <span>{errors.payment}</span>
+                </p>
+              )}
 
               <div className="checkout-actions">
                 <button
@@ -916,7 +1068,7 @@ function Checkout() {
                       Processing...
                     </>
                   ) : (
-                    `Confirm & Pay $${finalTotal.toFixed(2)}`
+                    `Confirm & Pay ${currencySymbol}${finalTotal.toFixed(2)}`
                   )}
                 </button>
               </div>
@@ -940,6 +1092,7 @@ function Checkout() {
               />
               <div className="sidebar-details">
                 <strong>{booking.title}</strong>
+                <PhotoAttribution event={booking} />
                 <p className="text-muted mb-0">{booking.venue}</p>
               </div>
             </div>
@@ -948,27 +1101,27 @@ function Checkout() {
                 <span>
                   {booking.quantity}× {booking.tier}
                 </span>
-                <span>${ticketSubtotal.toFixed(2)}</span>
+                <span>{currencySymbol}{ticketSubtotal.toFixed(2)}</span>
               </div>
               {addOnsTotal > 0 && (
                 <div className="breakdown-row">
                   <span>Add-Ons ({selectedAddOns.length})</span>
-                  <span>${addOnsTotal.toFixed(2)}</span>
+                  <span>{currencySymbol}{addOnsTotal.toFixed(2)}</span>
                 </div>
               )}
               {discount > 0 && (
                 <div className="breakdown-row discount">
                   <span>Discount</span>
-                  <span>−${discount.toFixed(2)}</span>
+                  <span>−{currencySymbol}{discount.toFixed(2)}</span>
                 </div>
               )}
               <div className="breakdown-row">
                 <span>Service fee</span>
-                <span>$0.00</span>
+                <span>{currencySymbol}0.00</span>
               </div>
               <div className="breakdown-row total">
                 <strong>Total</strong>
-                <strong>${finalTotal.toFixed(2)}</strong>
+                <strong>{currencySymbol}{finalTotal.toFixed(2)}</strong>
               </div>
             </div>
           </div>

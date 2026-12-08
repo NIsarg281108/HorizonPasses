@@ -54,7 +54,7 @@ function ManageEvents() {
                 <td>{event.title}</td>
                 <td>{event.category}</td>
                 <td>{event.date}</td>
-                <td>${event.price}</td>
+                <td>₹{event.price}</td>
                 <td>
                   <div className="d-flex align-items-center">
                     <button

@@ -21,6 +21,7 @@ import { useEvents } from "../Context/EventContext";
 import { useWishlist } from "../Context/WishlistContext";
 import { useReviews } from "../Context/ReviewContext";
 import EventCard from "../Components/Common/EventCard";
+import PhotoAttribution from "../Components/Common/PhotoAttribution";
 import { EDITORIAL_ASSETS, handleImageError } from "../Data/eventImages";
 
 const CATEGORIES = [
@@ -380,6 +381,7 @@ function Home() {
                       }
                     />
                     <div className="hp-spotlight-scrim" aria-hidden="true" />
+                    <PhotoAttribution event={activeSpotlight} overlay />
                   </div>
 
                   {/* Subtle Floating Price & Rating Badges */}
@@ -396,7 +398,7 @@ function Home() {
                       </span>
                     </span>
                     <span className="hp-float-badge hp-float-price hp-tabular">
-                      ${activeSpotlight.price}
+                      ₹{activeSpotlight.price}
                       {activeSpotlight.category === "Resorts & Hotels"
                         ? "/night"
                         : ""}
@@ -641,29 +643,31 @@ function Home() {
 
           <div className="hp-trending-grid">
             {trendingEvents.map((event) => (
-              <Link
-                key={event.id}
-                to={`/event/${event.id}`}
-                className="hp-trending-card"
-              >
-                <img
-                  src={event.imageUrl}
-                  alt={event.title}
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
-                  onError={(e) =>
-                    handleImageError(e, event.title, event.category)
-                  }
-                />
-                <div className="hp-trending-scrim" aria-hidden="true" />
-                <div className="hp-trending-body">
-                  <span className="hp-trending-tag">Limited availability</span>
-                  <h3>{event.title}</h3>
-                  <p className="hp-tabular">
-                    {event.availableTickets} left · ${event.price}
-                  </p>
-                </div>
-              </Link>
+              <div className="hp-trending-item" key={event.id}>
+                <Link
+                  to={`/event/${event.id}`}
+                  className="hp-trending-card"
+                >
+                  <img
+                    src={event.imageUrl}
+                    alt={event.title}
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    onError={(e) =>
+                      handleImageError(e, event.title, event.category)
+                    }
+                  />
+                  <div className="hp-trending-scrim" aria-hidden="true" />
+                  <div className="hp-trending-body">
+                    <span className="hp-trending-tag">Limited availability</span>
+                    <h3>{event.title}</h3>
+                    <p className="hp-tabular">
+                      {event.availableTickets} left · ₹{event.price}
+                    </p>
+                  </div>
+                </Link>
+                <PhotoAttribution event={event} />
+              </div>
             ))}
           </div>
         </section>

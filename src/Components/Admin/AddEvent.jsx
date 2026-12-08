@@ -10,6 +10,7 @@ function AddEvent() {
   const navigate = useNavigate();
   const [fetchingPoster, setFetchingPoster] = useState(false);
   const [posterNotice, setPosterNotice] = useState("");
+  const [submitError, setSubmitError] = useState("");
 
   const [formData, setFormData] = useState({
     title: "",
@@ -21,6 +22,9 @@ function AddEvent() {
     price: 0,
     totalTickets: 0,
     imageUrl: "",
+    imagePhotographerName: "",
+    imagePhotographerUrl: "",
+    imageSourceUrl: "",
     showtimes: "",
     roomTypes: "",
     facilities: "",
@@ -28,7 +32,17 @@ function AddEvent() {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value ?? "" }));
+    setFormData((prev) => ({
+      ...prev,
+      [name]: value ?? "",
+      ...(name === "imageUrl"
+        ? {
+            imagePhotographerName: "",
+            imagePhotographerUrl: "",
+            imageSourceUrl: "",
+          }
+        : {}),
+    }));
     if (name === "title" || name === "category") {
       setPosterNotice("");
     }
@@ -44,7 +58,13 @@ function AddEvent() {
     try {
       const result = await fetchMoviePosterByTitle(formData.title);
       if (result.found && result.posterUrl) {
-        setFormData((prev) => ({ ...prev, imageUrl: result.posterUrl }));
+        setFormData((prev) => ({
+          ...prev,
+          imageUrl: result.posterUrl,
+          imagePhotographerName: "",
+          imagePhotographerUrl: "",
+          imageSourceUrl: "",
+        }));
         setPosterNotice(
           `Loaded official poster for ${result.matchedTitle || formData.title}${
             result.year ? ` (${result.year})` : ""
@@ -69,6 +89,12 @@ function AddEvent() {
         resolvedImageUrl = fetched.posterUrl;
       }
     }
+    if (/^data:image\//i.test(resolvedImageUrl)) {
+      setSubmitError(
+        "Inline image data cannot be saved in the database. Choose an Unsplash photo or enter an image URL.",
+      );
+      return;
+    }
 
     const newEvent = {
       ...formData,
@@ -91,8 +117,13 @@ function AddEvent() {
         EDITORIAL_ASSETS[formData.category] ||
         EDITORIAL_ASSETS.Movies,
     };
-    dispatch({ type: "ADD_EVENT", payload: newEvent });
-    navigate("/admin");
+    setSubmitError("");
+    try {
+      await dispatch({ type: "ADD_EVENT", payload: newEvent });
+      navigate("/admin");
+    } catch (error) {
+      setSubmitError(error.message || "Could not create the event.");
+    }
   };
 
   return (
@@ -102,8 +133,8 @@ function AddEvent() {
           <span className="hp-section-kicker">Admin Catalog</span>
           <h2 className="mb-1">Add New Event</h2>
           <p className="text-muted mb-0">
-            Configure listing details and generate or upload bespoke cover
-            artwork.
+            Configure listing details and choose remotely hosted cover
+            photography.
           </p>
         </div>
 
@@ -178,7 +209,7 @@ function AddEvent() {
               />
             </div>
             <div className="col-md-4">
-              <label className="form-label">Base Price ($)</label>
+              <label className="form-label">Base Price (₹)</label>
               <input
                 name="price"
                 type="number"
@@ -235,8 +266,14 @@ function AddEvent() {
                 category={formData.category}
                 venue={formData.venue}
                 currentImageUrl={formData.imageUrl}
-                onApplyImage={(url) =>
-                  setFormData((prev) => ({ ...prev, imageUrl: url ?? "" }))
+                onApplyImage={(url, photo) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    imageUrl: url ?? "",
+                    imagePhotographerName: photo?.photographerName || "",
+                    imagePhotographerUrl: photo?.photographerUrl || "",
+                    imageSourceUrl: photo?.sourceUrl || "",
+                  }))
                 }
               />
             </div>
@@ -277,6 +314,12 @@ function AddEvent() {
               </>
             )}
           </div>
+
+          {submitError && (
+            <div className="alert alert-danger mt-3" role="alert">
+              {submitError}
+            </div>
+          )}
 
           <div className="d-flex gap-2 mt-4">
             <button type="submit" className="btn btn-primary">

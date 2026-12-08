@@ -98,7 +98,7 @@ function AdminBookings() {
                   <td>{booking.date}</td>
                   <td>{booking.seats?.length ? booking.seats.join(", ") : "—"}</td>
                   <td>{booking.quantity}</td>
-                  <td>${Number(booking.totalPrice || 0).toFixed(2)}</td>
+                  <td>₹{Number(booking.totalPrice || 0).toFixed(2)}</td>
                   <td>
                     <span
                       className={`status-badge ${booking.status === "cancelled" ? "cancelled" : ""}`}

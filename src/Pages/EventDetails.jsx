@@ -29,6 +29,7 @@ import Recommendations from "../Components/Common/Recommendations";
 import CalendarIntegration from "../Components/Common/CalendarIntegration";
 import PriceChart from "../Components/Common/PriceChart";
 import SeatMap from "../Components/Common/SeatMap";
+import PhotoAttribution from "../Components/Common/PhotoAttribution";
 import {
   getVenueSeatingPlan,
   getTakenSeats,
@@ -36,6 +37,7 @@ import {
 } from "../Utils/seats";
 import {
   getEventImages,
+  hasBuiltInMovieMediaForEvent,
   getMovieTrailer,
   handleImageError,
 } from "../Data/eventImages";
@@ -61,7 +63,7 @@ function EventDetails() {
   const { wishlist, toggleWishlist } = useWishlist();
 
   const event = useMemo(
-    () => state.events.find((e) => e.id === id),
+    () => state.events.find((e) => String(e.id) === id),
     [state.events, id],
   );
 
@@ -99,7 +101,10 @@ function EventDetails() {
   const trailer = useMemo(() => getMovieTrailer(event), [event]);
   const isTrailerPlaying = playingTrailerFor === event?.id;
   const dynamicMovieMedia = useDynamicMoviePoster(event, {
-    enabled: isMovie,
+    enabled:
+      isMovie &&
+      (!event?.backendManaged ||
+        (!event?.imageUrl && !hasBuiltInMovieMediaForEvent(event))),
   });
   const images = useMemo(
     () => (event ? getEventImages(event, dynamicMovieMedia) : null),
@@ -149,6 +154,14 @@ function EventDetails() {
     },
     [takenSeats, selectedSeats],
   );
+
+  if (!event && state.loading) {
+    return (
+      <div className="hp-empty-panel" role="status">
+        Loading event...
+      </div>
+    );
+  }
 
   if (!event) {
     return (
@@ -252,6 +265,9 @@ function EventDetails() {
       quantity: effectiveQuantity,
       totalPrice,
       imageUrl: images.main,
+      imagePhotographerName: event.imagePhotographerName,
+      imagePhotographerUrl: event.imagePhotographerUrl,
+      imageSourceUrl: event.imageSourceUrl,
       isGroupBooking: effectiveQuantity > 3,
       ...(usesSeatMap ? { seats: [...selectedSeats] } : {}),
     };
@@ -377,6 +393,9 @@ function EventDetails() {
                   handleImageError(e, event.title, event.category)
                 }
               />
+              {safeActiveImage === 0 && (
+                <PhotoAttribution event={event} overlay />
+              )}
             </div>
             {images.gallery.length > 1 && (
               <div className="hp-gallery-thumbs">
@@ -650,7 +669,7 @@ function EventDetails() {
                 <h3>{event.roomTypes ? "Select stay" : "Select tickets"}</h3>
               </div>
               <div className="price-display hp-tabular">
-                <span className="price-amount">${event.price}</span>
+                <span className="price-amount">₹{event.price}</span>
                 <span className="price-unit">
                   {event.category === "Resorts & Hotels" ? "/night" : "/ticket"}
                 </span>
@@ -696,7 +715,7 @@ function EventDetails() {
                       >
                         <span>{option}</span>
                         <span className="tier-multiplier hp-tabular">
-                          ${(event.price * getMultiplier(option)).toFixed(0)}
+                          ₹{(event.price * getMultiplier(option)).toFixed(0)}
                         </span>
                       </button>
                     ))}
@@ -737,7 +756,7 @@ function EventDetails() {
                             {section.tier}
                           </span>
                           <strong className="hp-tier-rate-price">
-                            ${(event.price * (section.multiplier ?? 1)).toFixed(2)}
+                            ₹{(event.price * (section.multiplier ?? 1)).toFixed(2)}
                           </strong>
                         </div>
                       ))}
@@ -813,38 +832,38 @@ function EventDetails() {
                     seatPricing.tierCounts.map((t) => (
                       <div key={t.tier} className="summary-row">
                         <span>
-                          {t.count}× {t.tier} (${t.unitPrice.toFixed(2)})
+                          {t.count}× {t.tier} (₹{t.unitPrice.toFixed(2)})
                         </span>
-                        <span>${t.subtotal.toFixed(2)}</span>
+                        <span>₹{t.subtotal.toFixed(2)}</span>
                       </div>
                     ))
                   ) : (
                     <div className="summary-row">
                       <span>Select seats to calculate total</span>
-                      <span>$0.00</span>
+                      <span>₹0.00</span>
                     </div>
                   )
                 ) : (
                   <div className="summary-row">
                     <span>
-                      ${event.price} × {getMultiplier(activeTier)} ({activeTier}) ×{" "}
+                      ₹{event.price} × {getMultiplier(activeTier)} ({activeTier}) ×{" "}
                       {effectiveQuantity}
                     </span>
-                    <span>${basePrice.toFixed(2)}</span>
+                    <span>₹{basePrice.toFixed(2)}</span>
                   </div>
                 )}
                 {effectiveQuantity > 3 && (
                   <div className="summary-row discount">
                     <span>Group discount</span>
                     <span className="discount-amount">
-                      −${groupDiscount.toFixed(2)}
+                      −₹{groupDiscount.toFixed(2)}
                     </span>
                   </div>
                 )}
                 <div className="summary-row total">
                   <strong>Total</strong>
                   <strong className="total-price">
-                    ${totalPrice.toFixed(2)}
+                    ₹{totalPrice.toFixed(2)}
                   </strong>
                 </div>
               </div>
@@ -869,7 +888,7 @@ function EventDetails() {
                   ? "Sold out"
                   : usesSeatMap && effectiveQuantity === 0
                     ? "Select seats to book"
-                    : `Book now · $${totalPrice.toFixed(2)}`}
+                    : `Book now · ₹${totalPrice.toFixed(2)}`}
               </button>
 
               {event.availableTickets < 10 && event.availableTickets > 0 && (

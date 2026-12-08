@@ -1,6 +1,7 @@
 // src/Components/Profile/MyTickets.jsx
 import { useAuth } from '../../Context/AuthContext';
 import { useBookings } from '../../Context/BookingContext';
+import PhotoAttribution from '../Common/PhotoAttribution';
 
 function MyTickets({ onOrderFood }) {
   const { user } = useAuth();
@@ -29,6 +30,7 @@ function MyTickets({ onOrderFood }) {
                 />
                 <div className="flex-grow-1">
                   <h5 className="mb-1">{booking.title}</h5>
+                  <PhotoAttribution event={booking} />
                   <p className="mb-1 small">{booking.venue}</p>
                   <p className="mb-1 small">
                     {booking.date} • {booking.time}
@@ -53,7 +55,7 @@ function MyTickets({ onOrderFood }) {
                   <ul className="list-unstyled small">
                     {booking.foodOrders.map((order, idx) => (
                       <li key={idx}>
-                        {order.items.map((item) => item.name).join(', ')} - ${order.total}
+                        {order.items.map((item) => item.name).join(', ')} - ₹{Number(order.total || 0).toFixed(2)}
                       </li>
                     ))}
                   </ul>

@@ -59,7 +59,7 @@ function RevenueChart() {
                 }}
               ></div>
               <small className="d-block mt-1">{cat}</small>
-              <small>${revenueByCategory[cat].toFixed(0)}</small>
+              <small>₹{revenueByCategory[cat].toFixed(0)}</small>
             </div>
           ))
         )}
@@ -84,7 +84,7 @@ function RevenueChart() {
                 }}
               ></div>
               <small className="d-block mt-1">{date}</small>
-              <small>${bookingsByDate[date].toFixed(0)}</small>
+              <small>₹{bookingsByDate[date].toFixed(0)}</small>
             </div>
           ))
         )}
