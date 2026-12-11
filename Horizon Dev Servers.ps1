@@ -11,11 +11,29 @@ if ($Backend -and $Frontend) {
 }
 
 if ($Backend) {
-    $jdkPath = "C:\Program Files\Microsoft\jdk-21.0.13.103-hotspot"
-    if (Test-Path (Join-Path $jdkPath "bin\java.exe")) {
-        $env:JAVA_HOME = $jdkPath
-        $env:Path = "$(Join-Path $jdkPath 'bin');$env:Path"
+    $javaCommand = $null
+    if ($env:JAVA_HOME) {
+        $javaFromJavaHome = Join-Path $env:JAVA_HOME "bin\java.exe"
+        if (Test-Path $javaFromJavaHome) {
+            $javaCommand = $javaFromJavaHome
+        }
     }
+    if (-not $javaCommand) {
+        $pathJava = Get-Command java.exe -ErrorAction SilentlyContinue
+        if ($pathJava) {
+            $javaCommand = $pathJava.Source
+        }
+    }
+    if (-not $javaCommand) {
+        throw "Java 25 was not found. Set JAVA_HOME to a Java 25 JDK or add it to PATH."
+    }
+
+    $javaVersion = (& $javaCommand -version 2>&1 | Out-String)
+    if ($javaVersion -notmatch 'version "25(?:\.|")') {
+        throw "Java 25 is required. The selected Java executable reported: $javaVersion"
+    }
+    $env:JAVA_HOME = Split-Path -Parent (Split-Path -Parent $javaCommand)
+    $env:Path = "$(Join-Path $env:JAVA_HOME 'bin');$env:Path"
 
     $maven = "C:\tools\apache-maven-3.9.9\bin\mvn.cmd"
     if (-not (Test-Path $maven)) {

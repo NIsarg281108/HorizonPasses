@@ -1,6 +1,6 @@
 # Horizon Pass Backend
 
-Spring Boot 3.4 + Java 21 + MySQL backend for Horizon Pass.
+Spring Boot 3.5 + Java 25 + MySQL backend for Horizon Pass.
 
 ## Database tables
 
