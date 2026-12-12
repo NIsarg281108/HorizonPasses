@@ -1,0 +1,4 @@
+com\horizonpass\booking\BookingPriceCalculatorTest.class
+com\horizonpass\booking\BookingServiceSeatAvailabilityTest.class
+com\horizonpass\event\EventControllerImageStorageTest.class
+com\horizonpass\event\UnsplashServiceTest.class
