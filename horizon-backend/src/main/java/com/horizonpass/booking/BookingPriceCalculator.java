@@ -11,6 +11,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -79,7 +80,7 @@ final class BookingPriceCalculator {
             }
             subtotal = seats.stream()
                     .map(seat -> basePrice.multiply(seatMultiplier(event, seat)))
-                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+                    .reduce(BigDecimal.ZERO, (left, right) -> left.add(right));
         } else {
             if (requiresSeats(event)) {
                 throw invalidSeat();
@@ -111,7 +112,7 @@ final class BookingPriceCalculator {
         List<PricedAddOn> addOns = priceAddOns(event, requestedAddOns);
         BigDecimal addOnsSubtotal = addOns.stream()
                 .map(addOn -> addOn.unitPrice().multiply(BigDecimal.valueOf(addOn.quantity())))
-                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .reduce(BigDecimal.ZERO, (left, right) -> left.add(right))
                 .setScale(2, RoundingMode.HALF_UP);
         BigDecimal subtotal = ticketSubtotal.add(addOnsSubtotal);
         BigDecimal discount = calculateDiscount(couponCode, quantity, subtotal);
@@ -241,7 +242,8 @@ final class BookingPriceCalculator {
 
         if (event.getRoomTypes() != null && !event.getRoomTypes().isBlank()) {
             boolean availableTier = List.of(event.getRoomTypes().split(",")).stream()
-                    .map(String::trim)
+                    .filter(Objects::nonNull)
+                    .map(value -> value.trim())
                     .anyMatch(available -> available.equals(tier));
             if (!availableTier) throw invalidTier();
             if ("Suite".equals(tier) || "Royal Suite".equals(tier) || "Villa".equals(tier)) {

@@ -19,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.Locale;
+import java.util.Objects;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.security.MessageDigest;
@@ -65,7 +66,8 @@ public class PaymentController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid amount");
         }
 
-        Booking booking = bookingRepo.findById(req.bookingId())
+        Long bookingId = Objects.requireNonNull(req.bookingId());
+        Booking booking = bookingRepo.findById(bookingId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));
         if (!booking.getUser().getId().equals(user.getId()) && !"admin".equalsIgnoreCase(user.getRole())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not your booking");
@@ -126,7 +128,7 @@ public class PaymentController {
 
         Payment payment = new Payment();
         payment.setUserId(user.getId());
-        payment.setBookingId(req.bookingId());
+        payment.setBookingId(bookingId);
         payment.setAmount(req.amount());
         payment.setCurrency("INR");
         payment.setMethod(method);
@@ -166,7 +168,8 @@ public class PaymentController {
         }
 
         User user = (User) auth.getPrincipal();
-        Payment payment = paymentRepo.findById(req.paymentId())
+        Long paymentId = Objects.requireNonNull(req.paymentId());
+        Payment payment = paymentRepo.findById(paymentId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment not found"));
 
         if (!payment.getUserId().equals(user.getId()) && !"admin".equalsIgnoreCase(user.getRole())) {
@@ -181,7 +184,8 @@ public class PaymentController {
         if (payment.getBookingId() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Payment has no associated booking");
         }
-        Booking booking = bookingRepo.findById(payment.getBookingId())
+        Long bookingId = Objects.requireNonNull(payment.getBookingId());
+        Booking booking = bookingRepo.findById(bookingId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));
         if ("cancelled".equalsIgnoreCase(booking.getStatus())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Booking was cancelled");

@@ -10,6 +10,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import java.net.URI;
 import java.util.List;
+import java.util.Objects;
 
 @Service
 public class UnsplashService {
@@ -115,7 +116,8 @@ public class UnsplashService {
     }
 
     private static String addAttributionParameters(String url) {
-        return UriComponentsBuilder.fromUriString(url)
+        String nonNullUrl = Objects.requireNonNull(url, "Unsplash download URL is required");
+        return UriComponentsBuilder.fromUriString(nonNullUrl)
                 .queryParam("utm_source", "horizonpass")
                 .queryParam("utm_medium", "referral")
                 .build()
