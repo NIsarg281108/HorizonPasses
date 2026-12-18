@@ -5,7 +5,7 @@ import { Link } from "react-router";
 import PhotoAttribution from "../Components/Common/PhotoAttribution";
 import { Heart, BarChart3, Star, MapPin, Calendar, Trash2 } from "lucide-react";
 import EventComparison from "../Components/Common/EventComparison";
-import { handleImageError } from "../Data/eventImages";
+import { getEventImages, handleImageError } from "../Data/eventImages";
 import { useState } from "react";
 
 function Wishlist() {
@@ -95,9 +95,10 @@ function Wishlist() {
                     className="wishlist-item-link"
                   >
                     <img
-                      src={event.imageUrl}
+                      src={getEventImages(event).main}
                       alt={event.title}
                       className="wishlist-item-image"
+                      loading="lazy"
                       referrerPolicy="no-referrer"
                       onError={(e) =>
                         handleImageError(e, event.title, event.category)

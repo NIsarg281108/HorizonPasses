@@ -3417,8 +3417,8 @@ img {
 
 .comparison-row {
   display: grid;
-  grid-template-columns: 116px repeat(var(--compare-cols, 2), minmax(168px, 1fr));
-  min-width: max-content;
+  grid-template-columns: 92px repeat(var(--compare-cols, 2), minmax(0, 1fr));
+  min-width: 0;
   gap: 0.75rem;
   align-items: center;
   padding: 0.7rem 0;
@@ -3441,6 +3441,7 @@ img {
   font-size: 0.92rem;
   color: var(--hz-text);
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .comparison-row.header .comparison-value {
@@ -3460,6 +3461,7 @@ img {
 .event-title-compare {
   font-weight: 600;
   color: var(--hz-heading);
+  overflow-wrap: anywhere;
 }
 
 .comparison-value strong {
@@ -3516,6 +3518,11 @@ img {
   gap: 0.4rem;
 }
 
+.comparison-row.actions .action-buttons > * {
+  width: 100%;
+  min-width: 0;
+}
+
 .btn-compare-wishlist,
 .btn-compare-view {
   border-radius: 999px;
@@ -3534,6 +3541,16 @@ img {
   padding: 0.9rem 1.25rem;
   border-top: 1px solid var(--hz-border);
   color: var(--hz-muted);
+}
+
+@media (min-width: 768px) and (max-width: 900px) {
+  .comparison-row {
+    grid-template-columns: 92px repeat(
+        var(--compare-cols, 2),
+        minmax(150px, 1fr)
+      );
+    min-width: max-content;
+  }
 }
 
 /* Calendar */
@@ -4289,7 +4306,10 @@ img {
 .wishlist-item-image {
   width: 100%;
   height: 160px;
+  aspect-ratio: 16 / 10;
   object-fit: cover;
+  object-position: center;
+  background: var(--hz-surface-hover);
   display: block;
 }
 
