@@ -3417,8 +3417,8 @@ img {
 
 .comparison-row {
   display: grid;
-  grid-template-columns: 116px repeat(var(--compare-cols, 2), minmax(168px, 1fr));
-  min-width: max-content;
+  grid-template-columns: 92px repeat(var(--compare-cols, 2), minmax(0, 1fr));
+  min-width: 0;
   gap: 0.75rem;
   align-items: center;
   padding: 0.7rem 0;
@@ -3441,6 +3441,7 @@ img {
   font-size: 0.92rem;
   color: var(--hz-text);
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .comparison-row.header .comparison-value {
@@ -3460,6 +3461,7 @@ img {
 .event-title-compare {
   font-weight: 600;
   color: var(--hz-heading);
+  overflow-wrap: anywhere;
 }
 
 .comparison-value strong {
@@ -3516,6 +3518,11 @@ img {
   gap: 0.4rem;
 }
 
+.comparison-row.actions .action-buttons > * {
+  width: 100%;
+  min-width: 0;
+}
+
 .btn-compare-wishlist,
 .btn-compare-view {
   border-radius: 999px;
@@ -3534,6 +3541,16 @@ img {
   padding: 0.9rem 1.25rem;
   border-top: 1px solid var(--hz-border);
   color: var(--hz-muted);
+}
+
+@media (min-width: 768px) and (max-width: 900px) {
+  .comparison-row {
+    grid-template-columns: 92px repeat(
+        var(--compare-cols, 2),
+        minmax(150px, 1fr)
+      );
+    min-width: max-content;
+  }
 }
 
 /* Calendar */
@@ -4289,7 +4306,10 @@ img {
 .wishlist-item-image {
   width: 100%;
   height: 160px;
+  aspect-ratio: 16 / 10;
   object-fit: cover;
+  object-position: center;
+  background: var(--hz-surface-hover);
   display: block;
 }
 
@@ -10334,13 +10354,13 @@ video {
   border: 0;
   background: #0a0e1a;
   cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: block;
   overflow: hidden;
 }
 
 .hp-trailer-preview-img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -10364,7 +10384,9 @@ video {
 }
 
 .hp-trailer-play-btn {
-  position: relative;
+  position: absolute;
+  top: 50%;
+  left: 50%;
   z-index: 2;
   width: 66px;
   height: 66px;
@@ -10377,11 +10399,12 @@ video {
   color: #ffffff;
   box-shadow: 0 14px 32px rgba(0, 0, 0, 0.42),
     0 0 0 6px rgba(255, 255, 255, 0.18);
+  transform: translate(-50%, -50%);
   transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
 .hp-trailer-poster-btn:hover .hp-trailer-play-btn {
-  transform: scale(1.07);
+  transform: translate(-50%, -50%) scale(1.07);
   box-shadow: 0 16px 36px rgba(0, 0, 0, 0.5),
     0 0 0 8px rgba(255, 255, 255, 0.24);
 }
@@ -10922,7 +10945,8 @@ video {
   width: 100%;
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border-color);
-  position: relative;
+  position: sticky;
+  top: 72px;
   z-index: 1020;
 }
 
@@ -11018,6 +11042,10 @@ video {
 }
 
 @media (max-width: 767.98px) {
+  .hp-admin-subnav {
+    top: 64px;
+  }
+
   .hp-admin-subnav-brand {
     display: none;
   }
@@ -11026,6 +11054,80 @@ video {
     padding: 0.44rem 0.72rem;
     font-size: 0.82rem;
   }
+}
+
+.hp-admin-dashboard .charts-section,
+.hp-admin-dashboard .chart-card,
+.hp-admin-dashboard .hp-revenue-chart {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.hp-admin-dashboard .hp-revenue-category-chart {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
+  gap: 0.75rem;
+  align-items: end;
+  width: 100%;
+}
+
+.hp-admin-dashboard .hp-revenue-timeline {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(64px, 1fr);
+  gap: 0.65rem;
+  align-items: end;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding-bottom: 0.4rem;
+}
+
+.hp-admin-dashboard .hp-revenue-chart-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  min-width: 0;
+  text-align: center;
+}
+
+.hp-admin-dashboard .hp-revenue-bar-track {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: 120px;
+}
+
+.hp-admin-dashboard .hp-revenue-bar {
+  width: min(42px, 70%);
+  min-height: 8px;
+  border-radius: 6px 6px 0 0;
+}
+
+.hp-admin-dashboard .hp-revenue-bar.is-category {
+  background: var(--accent-primary);
+}
+
+.hp-admin-dashboard .hp-revenue-bar.is-date {
+  background: #198754;
+}
+
+.hp-admin-dashboard .hp-revenue-chart-label,
+.hp-admin-dashboard .hp-revenue-chart-value {
+  max-width: 100%;
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.hp-admin-dashboard .hp-revenue-event-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* ==========================================================================

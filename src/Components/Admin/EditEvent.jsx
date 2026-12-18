@@ -3,6 +3,7 @@ import { useParams, useNavigate } from "react-router";
 import { useEvents } from "../../Context/EventContext";
 import { EDITORIAL_ASSETS } from "../../Data/eventImages";
 import EventCoverStudio from "./EventCoverStudio";
+import { getLocalDateInputValue } from "../../Utils/Helpers";
 
 const EMPTY_FORM = {
   title: "",
@@ -50,9 +51,38 @@ function EditEvent() {
   const navigate = useNavigate();
   const { state, dispatch } = useEvents();
 
-  const event = state.events.find((e) => e.id === id);
+  const event = state.events.find((e) => String(e.id) === String(id));
+  const [previousEvent, setPreviousEvent] = useState(event);
   const [formData, setFormData] = useState(() => toFormData(event));
   const [submitError, setSubmitError] = useState("");
+
+  if (event && event !== previousEvent) {
+    setPreviousEvent(event);
+    setFormData(toFormData(event));
+    setSubmitError("");
+  }
+
+  if (!event && state.loading) {
+    return (
+      <div className="row justify-content-center">
+        <div className="col-lg-9" role="status">
+          Loading event details...
+        </div>
+      </div>
+    );
+  }
+
+  if (!event) {
+    return (
+      <div className="row justify-content-center">
+        <div className="col-lg-9">
+          <div className="alert alert-danger" role="alert">
+            {state.error || "This event could not be found."}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -71,6 +101,16 @@ function EditEvent() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const today = getLocalDateInputValue();
+    if (!formData.date || formData.date < today) {
+      setSubmitError(
+        formData.date
+          ? "Event date must be today or later."
+          : "Event date is required.",
+      );
+      return;
+    }
+
     if (/^data:image\//i.test(formData.imageUrl.trim())) {
       setSubmitError(
         "Inline image data cannot be saved in the database. Choose an Unsplash photo or enter an image URL.",
@@ -78,14 +118,14 @@ function EditEvent() {
       return;
     }
 
-    const original = state.events.find((ev) => ev.id === id);
+    const original = state.events.find((ev) => String(ev.id) === String(id));
     const soldTickets = original
       ? original.totalTickets - original.availableTickets
       : 0;
 
     const updatedEvent = {
       ...formData,
-      id: id,
+      id: event.id,
       availableTickets: Math.max(0, Number(formData.totalTickets) - soldTickets),
       price: Number(formData.price),
       totalTickets: Number(formData.totalTickets),
@@ -170,6 +210,7 @@ function EditEvent() {
                 className="form-control"
                 value={formData.date ?? ""}
                 onChange={handleChange}
+                min={getLocalDateInputValue()}
                 required
               />
             </div>

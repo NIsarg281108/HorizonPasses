@@ -55,10 +55,41 @@ class BookingPriceCalculatorTest {
         );
 
         assertEquals(new BigDecimal("380.00"), price.ticketSubtotal());
-        assertEquals(new BigDecimal("48.00"), price.addOnsSubtotal());
-        assertEquals(new BigDecimal("42.80"), price.discount());
-        assertEquals(new BigDecimal("385.20"), price.total());
-        assertEquals(new BigDecimal("24"), price.addOns().getFirst().unitPrice());
+        assertEquals(new BigDecimal("1300.00"), price.addOnsSubtotal());
+        assertEquals(new BigDecimal("168.00"), price.discount());
+        assertEquals(new BigDecimal("1512.00"), price.total());
+        assertEquals(new BigDecimal("650"), price.addOns().getFirst().unitPrice());
+    }
+
+    @Test
+    void calculatesServerPricedAddOnOnlyTotalAndRejectsInvalidQuantity() {
+        Event resort = event("Resorts & Hotels", "Mountain View Lodge", "100", "Standard");
+
+        BigDecimal total = BookingPriceCalculator.calculateAddOnsTotal(
+                resort,
+                List.of(new BookingService.AddOnSelection("res-1", 2))
+        );
+
+        assertEquals(new BigDecimal("1300.00"), total);
+        assertThrows(
+                ResponseStatusException.class,
+                () -> BookingPriceCalculator.calculateAddOnsTotal(
+                        resort,
+                        List.of(new BookingService.AddOnSelection("res-1", 21))
+                )
+        );
+    }
+
+    @Test
+    void pricesMovieSnacksAtTheDisplayedMenuPrice() {
+        Event movie = event("Movies", "Interstellar", "100", null);
+
+        BigDecimal total = BookingPriceCalculator.calculateAddOnsTotal(
+                movie,
+                List.of(new BookingService.AddOnSelection("mov-1", 1))
+        );
+
+        assertEquals(new BigDecimal("180.00"), total);
     }
 
     @Test

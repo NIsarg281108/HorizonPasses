@@ -11,11 +11,45 @@ if ($Backend -and $Frontend) {
 }
 
 if ($Backend) {
-    $jdkPath = "C:\Program Files\Microsoft\jdk-21.0.13.103-hotspot"
-    if (Test-Path (Join-Path $jdkPath "bin\java.exe")) {
-        $env:JAVA_HOME = $jdkPath
-        $env:Path = "$(Join-Path $jdkPath 'bin');$env:Path"
+    $userEnvironmentVariables = @(
+        "DB_PASSWORD",
+        "DB_USERNAME",
+        "TMDB_API_KEY",
+        "RAZORPAY_KEY_ID",
+        "RAZORPAY_KEY_SECRET",
+        "UNSPLASH_ACCESS_KEY"
+    )
+    foreach ($name in $userEnvironmentVariables) {
+        if (-not (Get-Item "Env:\$name" -ErrorAction SilentlyContinue)) {
+            $storedValue = [Environment]::GetEnvironmentVariable(
+                $name,
+                [EnvironmentVariableTarget]::User
+            )
+            if ($storedValue) {
+                Set-Item "Env:\$name" $storedValue
+            }
+        }
     }
+
+    $javaCommand = $null
+    if ($env:JAVA_HOME) {
+        $javaFromJavaHome = Join-Path $env:JAVA_HOME "bin\java.exe"
+        if (Test-Path $javaFromJavaHome) {
+            $javaCommand = $javaFromJavaHome
+        }
+    }
+    if (-not $javaCommand) {
+        $pathJava = Get-Command java.exe -ErrorAction SilentlyContinue
+        if ($pathJava) {
+            $javaCommand = $pathJava.Source
+        }
+    }
+    if (-not $javaCommand) {
+        throw "Java 25 was not found. Set JAVA_HOME to a Java 25 JDK or add it to PATH."
+    }
+
+    $env:JAVA_HOME = Split-Path -Parent (Split-Path -Parent $javaCommand)
+    $env:Path = "$(Join-Path $env:JAVA_HOME 'bin');$env:Path"
 
     $maven = "C:\tools\apache-maven-3.9.9\bin\mvn.cmd"
     if (-not (Test-Path $maven)) {
@@ -26,6 +60,9 @@ if ($Backend) {
         $maven = $mavenCommand.Source
     }
 
+    if (-not $env:DB_USERNAME) {
+        $env:DB_USERNAME = "root"
+    }
     $env:SPRING_PROFILES_ACTIVE = "dev"
     Set-Location (Join-Path $repositoryRoot "horizon-backend")
     & $maven spring-boot:run
@@ -34,8 +71,13 @@ if ($Backend) {
 
 if ($Frontend) {
     Set-Location $repositoryRoot
-    if (-not (Test-Path (Join-Path $repositoryRoot "node_modules"))) {
-        throw "Node dependencies are missing. Run 'npm.cmd install' in the repository folder first."
+    $nodeModules = Join-Path $repositoryRoot "node_modules"
+    if (-not (Test-Path $nodeModules)) {
+        Write-Host "Installing frontend dependencies..."
+        npm.cmd ci
+        if ($LASTEXITCODE -ne 0) {
+            throw "Frontend dependency installation failed."
+        }
     }
     npm.cmd run dev
     exit $LASTEXITCODE

@@ -18,35 +18,10 @@ import { getMenuForBooking } from "../Data/mockFoodMenu";
 import { handleImageError } from "../Data/eventImages";
 import PhotoAttribution from "../Components/Common/PhotoAttribution";
 import { bookingsApi, paymentApi } from "../Services/Api";
+import { loadRazorpayScript } from "../Utils/razorpay";
 
 const MERCHANT_UPI_ID = "9987645607@fam";
 const MERCHANT_NAME = "Horizon Pass";
-const RAZORPAY_SCRIPT_URL = "https://checkout.razorpay.com/v1/checkout.js";
-
-function loadRazorpayScript() {
-  if (window.Razorpay) return Promise.resolve();
-
-  return new Promise((resolve, reject) => {
-    const existingScript = document.querySelector(
-      `script[src="${RAZORPAY_SCRIPT_URL}"]`,
-    );
-    if (existingScript) {
-      existingScript.addEventListener("load", resolve, { once: true });
-      existingScript.addEventListener(
-        "error",
-        () => reject(new Error("Could not load Razorpay Checkout.")),
-        { once: true },
-      );
-      return;
-    }
-
-    const script = document.createElement("script");
-    script.src = RAZORPAY_SCRIPT_URL;
-    script.onload = resolve;
-    script.onerror = () => reject(new Error("Could not load Razorpay Checkout."));
-    document.body.appendChild(script);
-  });
-}
 
 function Checkout() {
   const location = useLocation();
@@ -914,16 +889,6 @@ function Checkout() {
                       {finalTotal.toFixed(2)}
                     </p>
                   </div>
-                </div>
-              )}
-
-              {paymentMethod === "razorpay" && (
-                <div className="alert alert-info mb-0">
-                  Razorpay opens its secure checkout in test mode. Your
-                  payment is confirmed by the backend after signature
-                  verification. The amount must match the server-verified
-                  ticket total; coupon and add-on adjustments are not yet
-                  supported by the payment backend.
                 </div>
               )}
 

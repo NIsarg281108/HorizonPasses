@@ -13,6 +13,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -47,6 +48,14 @@ public class BookingService {
     ) {}
 
     public record AddOnSelection(String id, Integer quantity) {}
+    public record PricedAddOn(
+            String id,
+            String name,
+            String category,
+            Integer quantity,
+            BigDecimal unitPrice
+    ) {}
+    public record AddOnPricing(List<PricedAddOn> items, BigDecimal total) {}
 
     @Transactional
     public Booking create(User user, CreateBookingRequest req) {
@@ -143,9 +152,34 @@ public class BookingService {
         return saved;
     }
 
+    public BigDecimal calculateAddOnsTotal(Event event, List<AddOnSelection> addOns) {
+        return priceAddOns(event, addOns).total();
+    }
+
+    public AddOnPricing priceAddOns(Event event, List<AddOnSelection> addOns) {
+        List<PricedAddOn> pricedAddOns = BookingPriceCalculator.priceAddOns(event, addOns).stream()
+                .map(addOn -> new PricedAddOn(
+                        addOn.itemId(),
+                        addOn.name(),
+                        addOn.category(),
+                        addOn.quantity(),
+                        addOn.unitPrice()
+                ))
+                .toList();
+        BigDecimal total = pricedAddOns.stream()
+                .map(addOn -> addOn.unitPrice().multiply(BigDecimal.valueOf(addOn.quantity())))
+                .reduce(BigDecimal.ZERO, (left, right) -> left.add(right))
+                .setScale(2, java.math.RoundingMode.HALF_UP);
+        return new AddOnPricing(pricedAddOns, total);
+    }
+
     @Transactional
     public void cancel(Long bookingId, User requester, boolean isAdmin) {
-        Booking booking = bookingRepo.findById(bookingId)
+        if (bookingId == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Booking id is required");
+        }
+        long id = bookingId;
+        Booking booking = bookingRepo.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));
 
         if (!isAdmin && !booking.getUser().getId().equals(requester.getId())) {
@@ -153,7 +187,7 @@ public class BookingService {
         }
         if ("cancelled".equals(booking.getStatus())) return;
 
-        seatRepo.deleteByBookingId(bookingId);
+        seatRepo.deleteByBookingId(id);
 
         Event event = eventRepo.findByIdForUpdate(booking.getEvent().getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
@@ -180,9 +214,9 @@ public class BookingService {
         Set<String> taken = new HashSet<>();
         seatRepo.findByEventIdAndShowDateAndShowTime(eventId, date, time)
                 .stream()
-                .map(BookedSeat::getSeatCode)
+                .map(seat -> seat == null ? null : seat.getSeatCode())
                 .filter(seat -> seat != null && !seat.isBlank())
-                .map(seat -> seat.trim().toUpperCase(Locale.ROOT))
+                .map(seat -> Objects.requireNonNull(seat).trim().toUpperCase(Locale.ROOT))
                 .forEach(taken::add);
 
         bookingRepo.findReservedSeatLists(
@@ -194,7 +228,8 @@ public class BookingService {
                 .stream()
                 .filter(seats -> seats != null && !seats.isBlank())
                 .flatMap(seats -> Arrays.stream(seats.split(",")))
-                .map(String::trim)
+                .filter(Objects::nonNull)
+                .map(seat -> seat.trim())
                 .filter(seat -> !seat.isEmpty())
                 .map(seat -> seat.toUpperCase(Locale.ROOT))
                 .forEach(taken::add);

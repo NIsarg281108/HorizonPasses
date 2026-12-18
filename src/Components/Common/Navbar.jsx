@@ -199,17 +199,13 @@ function Navbar() {
 
   const handleSegmentSwitch = (segment) => {
     setSegmentChoice(segment);
-    if (user) {
-      if (segment === "getaways" && !location.pathname.startsWith("/resorts")) {
-        navigate("/resorts");
-      } else if (
-        segment === "entertainment" &&
-        location.pathname.startsWith("/resorts")
-      ) {
-        navigate("/movies");
-      }
-    } else if (location.pathname !== "/") {
-      navigate("/");
+    if (segment === "getaways" && !location.pathname.startsWith("/resorts")) {
+      navigate("/resorts");
+    } else if (
+      segment === "entertainment" &&
+      location.pathname.startsWith("/resorts")
+    ) {
+      navigate("/movies");
     }
     setDrawerOpen(false);
   };
@@ -373,7 +369,7 @@ function Navbar() {
             )}
 
             {/* 1. Live Search (Shown on storefront pages; hidden on desktop Admin mode for focus) */}
-            {user && !isAdminView && (
+            {!isAdminView && (
               <div className="hp-drawer-section hp-drawer-search">
                 <div className="hp-search-wrap">
                   <form className="hp-search-form" onSubmit={handleSearch}>
@@ -481,7 +477,7 @@ function Navbar() {
             )}
 
             {/* 3. Primary Explore Links + Desktop Admin Command Switcher */}
-            {user && !isAdminView && (
+            {!isAdminView && (
               <div className="hp-drawer-section hp-drawer-explore">
                 <span className="hp-drawer-section-label">Explore</span>
                 <ul

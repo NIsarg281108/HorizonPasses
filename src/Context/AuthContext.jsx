@@ -1,6 +1,13 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useContext, useState, useEffect, useCallback } from "react";
-import { authApi, getStoredUser, getToken, saveSession, clearSession } from "../Services/Api";
+import {
+  adminApi,
+  authApi,
+  getStoredUser,
+  getToken,
+  saveSession,
+  clearSession,
+} from "../Services/Api";
 
 const AuthContext = createContext(null);
 
@@ -8,8 +15,7 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => getStoredUser());
   const [loading, setLoading] = useState(true);
   const [justLoggedOut, setJustLoggedOut] = useState(false);
-  // Keep for admin dashboard compatibility (empty when using real API)
-  const [registeredUsers, setRegisteredUsers] = useState([]);
+  const [adminUsersResult, setAdminUsersResult] = useState(null);
 
   // On mount: if we have a token, verify with backend
   useEffect(() => {
@@ -41,6 +47,48 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
+  const adminUserId = user?.role === "admin" ? user.id : null;
+
+  useEffect(() => {
+    if (adminUserId === null || adminUserId === undefined) {
+      return undefined;
+    }
+
+    let cancelled = false;
+
+    adminApi
+      .users()
+      .then((users) => {
+        if (!Array.isArray(users)) {
+          throw new Error("The server returned an invalid user list.");
+        }
+        if (!cancelled) {
+          setAdminUsersResult({ userId: adminUserId, users, error: null });
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setAdminUsersResult({
+            userId: adminUserId,
+            users: [],
+            error: error.message,
+          });
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [adminUserId]);
+
+  const usersResult =
+    adminUserId !== null && adminUsersResult?.userId === adminUserId
+      ? adminUsersResult
+      : null;
+  const registeredUsers = usersResult?.users || [];
+  const usersLoading = adminUserId !== null && usersResult === null;
+  const usersError = usersResult?.error || null;
+
   const login = useCallback(async (email, password) => {
     setJustLoggedOut(false);
     const data = await authApi.login(email, password);
@@ -53,8 +101,8 @@ export function AuthProvider({ children }) {
   const register = useCallback(async ({ name, email, password, phone, age }) => {
     setJustLoggedOut(false);
     const data = await authApi.register({ name, email, password, phone, age });
-    saveSession(data.token, data.user);
-    setUser(data.user);
+    clearSession();
+    setUser(null);
     return data.user;
   }, []);
 
@@ -84,7 +132,8 @@ export function AuthProvider({ children }) {
     loading,
     justLoggedOut,
     registeredUsers,
-    setRegisteredUsers,
+    usersLoading,
+    usersError,
     login,
     register,
     logout,

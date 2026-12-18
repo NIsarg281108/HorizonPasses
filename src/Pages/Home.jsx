@@ -182,7 +182,7 @@ function Home() {
   const handleQuickFilterSubmit = (e) => {
     e.preventDefault();
     const target = document.getElementById("hp-curated-grid");
-    if (user && locationFilter.trim() && featuredEvents.length === 0) {
+    if (locationFilter.trim() && featuredEvents.length === 0) {
       navigate(`/search?q=${encodeURIComponent(locationFilter.trim())}`);
       return;
     }

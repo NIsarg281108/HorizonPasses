@@ -37,7 +37,11 @@ public class AuthController {
             @NotBlank String name,
             @NotBlank @Email String email,
             @NotBlank @Size(min = 6) String password,
-            @Pattern(regexp = "^[0-9]{10}$", message = "Phone must be exactly 10 digits") String phone,
+            @NotBlank
+            @Pattern(
+                    regexp = "^[6-9][0-9]{9}$",
+                    message = "Phone must be a valid 10-digit mobile number starting with 6-9"
+            ) String phone,
             @Min(value = 1, message = "Age must be at least 1") @Max(value = 120, message = "Age must not exceed 120") Integer age
     ) {}
 

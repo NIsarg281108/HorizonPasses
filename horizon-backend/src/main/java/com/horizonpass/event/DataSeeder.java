@@ -16,6 +16,8 @@ import java.util.List;
 @Configuration
 public class DataSeeder {
 
+    private static final BigDecimal CURRENT_CATALOG_PRICE_INCREASE = new BigDecimal("500.00");
+
     @Bean
     @Profile({"dev", "local"})
     CommandLineRunner seed(
@@ -132,7 +134,7 @@ public class DataSeeder {
             event.setDate(LocalDate.now().plusDays(daysFromNow));
             event.setTime(time);
             event.setVenue(venue);
-            event.setPrice(new BigDecimal(price));
+            event.setPrice(new BigDecimal(price).add(CURRENT_CATALOG_PRICE_INCREASE));
             event.setTotalTickets(totalTickets);
             event.setAvailableTickets(availableTickets);
             event.setImageUrl(imageUrl);

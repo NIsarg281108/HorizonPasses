@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate, Link } from "react-router";
+import { useLocation, useNavigate, Link } from "react-router";
 import { Eye, EyeOff } from "lucide-react";
 import { useAuth } from "../Context/AuthContext";
 
@@ -20,7 +20,9 @@ function Register() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const { register } = useAuth();
+  const location = useLocation();
   const navigate = useNavigate();
+  const bookingData = location.state?.bookingData;
 
   const calculateAge = (dob) => {
     const today = new Date();
@@ -54,7 +56,12 @@ function Register() {
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
-    const newValue = type === "checkbox" ? checked : value;
+    const newValue =
+      type === "checkbox"
+        ? checked
+        : name === "phone"
+          ? value.replace(/\D/g, "").slice(0, 10)
+          : value;
     setFormData({ ...formData, [name]: newValue });
 
     if (name === "dob" && value) {
@@ -159,7 +166,7 @@ function Register() {
     return newErrors;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const validationErrors = validate();
     if (Object.keys(validationErrors).length > 0) {
@@ -167,23 +174,24 @@ function Register() {
       return;
     }
 
-    const result = register({
-      name: formData.name.trim(),
-      phone: formData.phone.trim(),
-      email: formData.email.trim(),
-      dob: formData.dob,
-      age: age,
-      password: formData.password,
-    });
-
-    if (result.success) {
+    try {
+      await register({
+        name: formData.name.trim(),
+        phone: formData.phone.trim(),
+        email: formData.email.trim(),
+        dob: formData.dob,
+        age: calculateAge(formData.dob),
+        password: formData.password,
+      });
       setShowSuccess(true);
       setErrors({});
       setTimeout(() => {
-        navigate("/login");
+        navigate("/login", {
+          state: bookingData ? { bookingData } : undefined,
+        });
       }, 1500);
-    } else {
-      setErrors({ email: result.message });
+    } catch (error) {
+      setErrors({ email: error.message || "Registration failed. Try again." });
     }
   };
 
@@ -226,12 +234,19 @@ function Register() {
                 className={`form-control ${errors.phone ? "is-invalid" : ""}`}
                 placeholder="10-digit mobile number"
                 name="phone"
+                required
                 value={formData.phone}
                 onChange={handleChange}
-                maxLength="10"
+                maxLength={10}
+                inputMode="numeric"
+                autoComplete="tel"
+                pattern="[0-9]{10}"
+                aria-describedby={errors.phone ? "phone-error" : undefined}
               />
               {errors.phone && (
-                <div className="invalid-feedback">{errors.phone}</div>
+                <div className="invalid-feedback" id="phone-error">
+                  {errors.phone}
+                </div>
               )}
             </div>
 
@@ -374,7 +389,13 @@ function Register() {
           </form>
 
           <p className="mt-3 mb-0 text-center text-muted">
-            Already have an account? <Link to="/login">Sign in</Link>
+            Already have an account?{" "}
+            <Link
+              to="/login"
+              state={bookingData ? { bookingData } : undefined}
+            >
+              Sign in
+            </Link>
           </p>
         </div>
       </div>

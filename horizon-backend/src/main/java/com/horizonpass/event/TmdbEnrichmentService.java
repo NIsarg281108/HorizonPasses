@@ -9,6 +9,7 @@ import org.springframework.web.client.RestClientException;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Looks up a movie on TMDB by title and fills imageUrl, trailerUrl, and tmdbId.
@@ -29,7 +30,9 @@ public class TmdbEnrichmentService {
     ) {
         this.apiKey = apiKey;
         this.imageBase = imageBase;
-        this.restClient = RestClient.builder().baseUrl(baseUrl).build();
+        this.restClient = RestClient.builder()
+                .baseUrl(Objects.requireNonNull(baseUrl, "tmdb.base-url must be configured"))
+                .build();
     }
 
     public void enrichMovie(Event event) {

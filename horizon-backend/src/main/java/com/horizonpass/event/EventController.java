@@ -31,7 +31,11 @@ public class EventController {
 
     @GetMapping("/{id}")
     public Event one(@PathVariable Long id) {
-        return repo.findById(id)
+        if (id == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Event id is required");
+        }
+        long eventId = id;
+        return repo.findById(eventId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
     }
 
@@ -54,7 +58,11 @@ public class EventController {
     @PreAuthorize("hasRole('ADMIN')")
     public Event update(@PathVariable Long id, @Valid @RequestBody Event body) {
         rejectInlineImageData(body.getImageUrl());
-        Event existing = repo.findById(id)
+        if (id == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Event id is required");
+        }
+        long eventId = id;
+        Event existing = repo.findById(eventId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found"));
 
         existing.setTitle(body.getTitle());
@@ -98,9 +106,13 @@ public class EventController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("hasRole('ADMIN')")
     public void delete(@PathVariable Long id) {
-        if (!repo.existsById(id)) {
+        if (id == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Event id is required");
+        }
+        long eventId = id;
+        if (!repo.existsById(eventId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found");
         }
-        repo.deleteById(id);
+        repo.deleteById(eventId);
     }
 }

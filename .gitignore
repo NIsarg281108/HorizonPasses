@@ -11,6 +11,13 @@ node_modules
 dist
 dist-ssr
 *.local
+target/
+.metadata/
+.settings/
+.project
+.classpath
+*.class
+.github/modernize/
 
 # Editor directories and files
 .vscode/*

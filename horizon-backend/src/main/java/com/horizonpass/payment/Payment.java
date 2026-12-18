@@ -28,6 +28,9 @@ public class Payment {
     @Column(length = 30)
     private String method;
 
+    @Column(length = 30)
+    private String purpose = "booking";
+
     @Column(nullable = false, length = 30)
     private String status = "pending"; // pending | paid | failed | refunded
 
@@ -63,6 +66,9 @@ public class Payment {
 
     public String getMethod() { return method; }
     public void setMethod(String method) { this.method = method; }
+
+    public String getPurpose() { return purpose; }
+    public void setPurpose(String purpose) { this.purpose = purpose; }
 
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }

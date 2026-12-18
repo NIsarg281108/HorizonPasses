@@ -28,8 +28,20 @@ export function getWindows(range, now = new Date()) {
   };
 }
 
-const bookingTime = (b) =>
-  new Date(`${b.bookingDate || b.date}T00:00:00`).getTime();
+const parseDate = (value) => {
+  if (typeof value !== "string" || !value.trim()) return Number.NaN;
+  const dateValue = value.trim();
+  const normalizedValue = /^\d{4}-\d{2}-\d{2}$/.test(dateValue)
+    ? `${dateValue}T00:00:00`
+    : dateValue;
+  const timestamp = new Date(normalizedValue).getTime();
+  return Number.isFinite(timestamp) ? timestamp : Number.NaN;
+};
+
+const bookingTime = (booking) =>
+  [booking.bookingDate, booking.date, booking.createdAt]
+    .map(parseDate)
+    .find(Number.isFinite) ?? Number.NaN;
 
 export function comparePeriods(bookings, range, now = new Date()) {
   const w = getWindows(range, now);
@@ -53,9 +65,10 @@ export function countUsersInRange(users, range, now = new Date()) {
   if (!w) return { current: users.length, previous: 0 };
 
   const countBetween = (from, to) =>
-    users.filter((u) => {
-      const t = Number(u.id);
-      return t >= from && t <= to;
+    users.filter((user) => {
+      const createdAt = parseDate(user.createdAt);
+      const timestamp = Number.isFinite(createdAt) ? createdAt : Number(user.id);
+      return Number.isFinite(timestamp) && timestamp >= from && timestamp <= to;
     }).length;
 
   return {

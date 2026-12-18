@@ -5,6 +5,7 @@ import {
   CreditCard,
   Minus,
   Plus,
+  ShieldCheck,
   Smartphone,
   UtensilsCrossed,
   X,
@@ -13,13 +14,15 @@ import { useBookings } from "../../Context/BookingContext";
 import { useEvents } from "../../Context/EventContext";
 import { useToast } from "../../Context/ToastContext";
 import { getMenuForBooking } from "../../Data/mockFoodMenu";
+import { paymentApi } from "../../Services/Api";
 import { useModalBehavior } from "../../Utils/useModalBehavior";
+import { loadRazorpayScript } from "../../Utils/razorpay";
 
 const MERCHANT_UPI_ID = "9987645607@fam";
 const MERCHANT_NAME = "Horizon Pass Food Order";
 
 function FoodOrderModal({ bookingId, booking: bookingProp, onClose }) {
-  const { state: bookingState, dispatch } = useBookings();
+  const { state: bookingState, dispatch, refresh } = useBookings();
   const { state: eventState } = useEvents();
   const { showToast } = useToast();
 
@@ -134,7 +137,27 @@ function FoodOrderModal({ bookingId, booking: bookingProp, onClose }) {
     onClose();
   };
 
-  const handlePlaceOrder = () => {
+  const completeOrder = (itemsSnapshot, totalSnapshot, methodSnapshot) => {
+    const foodOrder = {
+      items: itemsSnapshot,
+      total: totalSnapshot,
+      orderDate: new Date().toISOString(),
+      status: "paid",
+      paymentMethod: methodSnapshot,
+    };
+    dispatch({
+      type: "ADD_FOOD_ORDER",
+      payload: { bookingId, foodOrder },
+    });
+    setIsPaying(false);
+    showToast(
+      `Add-on order confirmed (₹${totalSnapshot.toFixed(2)}).`,
+      "success",
+    );
+    onClose();
+  };
+
+  const handlePlaceOrder = async () => {
     if (selectedItems.length === 0) {
       setErrors({
         items: "Select at least one item from the menu to continue.",
@@ -159,25 +182,69 @@ function FoodOrderModal({ bookingId, booking: bookingProp, onClose }) {
     const totalSnapshot = total;
     const methodSnapshot = paymentMethod;
 
+    if (methodSnapshot === "razorpay") {
+      try {
+        if (!booking?.id) {
+          throw new Error("The associated ticket booking could not be found.");
+        }
+
+        await loadRazorpayScript();
+        const order = await paymentApi.createFoodOrder(
+          booking.id,
+          itemsSnapshot.map(({ id, quantity }) => ({ id, quantity })),
+        );
+        const serverAmount = Number(order.amount);
+        if (
+          !Number.isSafeInteger(serverAmount) ||
+          serverAmount !== Math.round(totalSnapshot * 100)
+        ) {
+          throw new Error(
+            "The server-verified add-on total differs from the displayed total. Refresh the menu and try again.",
+          );
+        }
+
+        const checkout = new window.Razorpay({
+          key: order.keyId,
+          amount: order.amount,
+          currency: order.currency,
+          name: MERCHANT_NAME,
+          description: `${booking.title || "Ticket"} add-ons`,
+          order_id: order.orderId,
+          handler: async (response) => {
+            try {
+              await paymentApi.confirm({
+                paymentId: order.paymentId,
+                razorpayOrderId: response.razorpay_order_id,
+                razorpayPaymentId: response.razorpay_payment_id,
+                razorpaySignature: response.razorpay_signature,
+              });
+              completeOrder(itemsSnapshot, totalSnapshot, methodSnapshot);
+              refresh();
+            } catch (error) {
+              setErrors({
+                payment: `Payment was received, but confirmation failed: ${error.message}`,
+              });
+              setIsPaying(false);
+            }
+          },
+          modal: {
+            ondismiss: () => setIsPaying(false),
+          },
+          theme: { color: "#5b4bdb" },
+        });
+        checkout.open();
+      } catch (error) {
+        setErrors({
+          payment: error.message || "Unable to start Razorpay payment.",
+        });
+        setIsPaying(false);
+      }
+      return;
+    }
+
     payTimerRef.current = setTimeout(() => {
       payTimerRef.current = null;
-      const foodOrder = {
-        items: itemsSnapshot,
-        total: totalSnapshot,
-        orderDate: new Date().toISOString(),
-        status: "paid",
-        paymentMethod: methodSnapshot,
-      };
-      dispatch({
-        type: "ADD_FOOD_ORDER",
-        payload: { bookingId, foodOrder },
-      });
-      setIsPaying(false);
-      showToast(
-        `Add-on order confirmed (₹${totalSnapshot.toFixed(2)}).`,
-        "success",
-      );
-      onClose();
+      completeOrder(itemsSnapshot, totalSnapshot, methodSnapshot);
     }, 800);
   };
 
@@ -304,6 +371,7 @@ function FoodOrderModal({ bookingId, booking: bookingProp, onClose }) {
               {[
                 { id: "credit", label: "Card", icon: CreditCard },
                 { id: "upi", label: "UPI QR", icon: Smartphone },
+                { id: "razorpay", label: "Razorpay", icon: ShieldCheck },
               ].map((opt) => {
                 const Icon = opt.icon;
                 const active = paymentMethod === opt.id;
@@ -400,6 +468,12 @@ function FoodOrderModal({ bookingId, booking: bookingProp, onClose }) {
               </div>
             )}
 
+            {errors.payment && (
+              <div className="alert alert-danger mt-3 mb-0" role="alert">
+                {errors.payment}
+              </div>
+            )}
+
           </div>
         </div>
 
@@ -423,7 +497,11 @@ function FoodOrderModal({ bookingId, booking: bookingProp, onClose }) {
               onClick={handlePlaceOrder}
               disabled={isPaying}
             >
-              {isPaying ? "Processing..." : `Confirm · ₹${total.toFixed(2)}`}
+              {isPaying
+                ? "Processing..."
+                : paymentMethod === "razorpay"
+                  ? `Pay with Razorpay · ₹${total.toFixed(2)}`
+                  : `Confirm · ₹${total.toFixed(2)}`}
             </button>
           </div>
         </div>

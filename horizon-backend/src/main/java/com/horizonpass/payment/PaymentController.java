@@ -3,6 +3,7 @@ package com.horizonpass.payment;
 import com.horizonpass.user.User;
 import com.horizonpass.booking.Booking;
 import com.horizonpass.booking.BookingRepository;
+import com.horizonpass.booking.BookingService;
 import com.razorpay.Order;
 import com.razorpay.RazorpayClient;
 import org.json.JSONObject;
@@ -17,8 +18,10 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 import java.util.Locale;
+import java.util.Objects;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.security.MessageDigest;
@@ -29,6 +32,8 @@ public class PaymentController {
 
     private final PaymentRepository paymentRepo;
     private final BookingRepository bookingRepo;
+    private final BookingService bookingService;
+    private final FoodOrderService foodOrderService;
 
     @Value("${razorpay.key.id}")
     private String keyId;
@@ -36,12 +41,23 @@ public class PaymentController {
     @Value("${razorpay.key.secret}")
     private String keySecret;
 
-    public PaymentController(PaymentRepository paymentRepo, BookingRepository bookingRepo) {
+    public PaymentController(
+            PaymentRepository paymentRepo,
+            BookingRepository bookingRepo,
+            BookingService bookingService,
+            FoodOrderService foodOrderService
+    ) {
         this.paymentRepo = paymentRepo;
         this.bookingRepo = bookingRepo;
+        this.bookingService = bookingService;
+        this.foodOrderService = foodOrderService;
     }
 
     public record CreateOrderRequest(BigDecimal amount, Long bookingId, String method) {}
+    public record CreateFoodOrderRequest(
+            Long bookingId,
+            List<BookingService.AddOnSelection> addOns
+    ) {}
 
     public record ConfirmPaymentRequest(
             String razorpayOrderId,
@@ -59,13 +75,8 @@ public class PaymentController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Booking is required");
         }
         User user = (User) auth.getPrincipal();
-        if (req.amount() == null
-                || req.amount().compareTo(BigDecimal.ZERO) <= 0
-                || req.amount().scale() > 2) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid amount");
-        }
-
-        Booking booking = bookingRepo.findById(req.bookingId())
+        Long bookingId = Objects.requireNonNull(req.bookingId());
+        Booking booking = bookingRepo.findById(bookingId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));
         if (!booking.getUser().getId().equals(user.getId()) && !"admin".equalsIgnoreCase(user.getRole())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not your booking");
@@ -82,13 +93,69 @@ public class PaymentController {
                 || booking.getTotalPrice().compareTo(BigDecimal.ZERO) <= 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Booking amount is invalid");
         }
+        if (req.amount() == null
+                || req.amount().compareTo(BigDecimal.ZERO) <= 0
+                || req.amount().scale() > 2) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid amount");
+        }
 
         BigDecimal expectedAmount = booking.getTotalPrice().setScale(2, RoundingMode.HALF_UP);
         if (req.amount().compareTo(expectedAmount) != 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Amount does not match booking");
         }
 
-        BigDecimal paiseValue = req.amount().movePointRight(2);
+        return createRazorpayOrder(req.amount(), bookingId, user, req.method(), "booking", null);
+    }
+
+    @PostMapping("/food-order/create-order")
+    public Map<String, Object> createFoodOrder(
+            @RequestBody CreateFoodOrderRequest req,
+            Authentication auth
+    ) throws Exception {
+        if (req == null || req.bookingId() == null || req.addOns() == null || req.addOns().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Booking and add-ons are required");
+        }
+
+        User user = (User) auth.getPrincipal();
+        Long bookingId = Objects.requireNonNull(req.bookingId());
+        Booking booking = bookingRepo.findById(bookingId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));
+        if (!booking.getUser().getId().equals(user.getId()) && !"admin".equalsIgnoreCase(user.getRole())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not your booking");
+        }
+        if ("cancelled".equalsIgnoreCase(booking.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cancelled booking cannot have add-ons");
+        }
+        if (booking.getEvent() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Booking event is unavailable");
+        }
+
+        BookingService.AddOnPricing pricing = bookingService.priceAddOns(booking.getEvent(), req.addOns());
+        return createRazorpayOrder(
+                pricing.total(),
+                bookingId,
+                user,
+                "razorpay",
+                "food_order",
+                pricing.items()
+        );
+    }
+
+    private Map<String, Object> createRazorpayOrder(
+            BigDecimal amount,
+            Long bookingId,
+            User user,
+            String requestedMethod,
+            String purpose,
+            List<BookingService.PricedAddOn> foodItems
+    ) throws Exception {
+        if (amount == null
+                || amount.compareTo(BigDecimal.ZERO) <= 0
+                || amount.scale() > 2) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid amount");
+        }
+
+        BigDecimal paiseValue = amount.movePointRight(2);
         if (paiseValue.stripTrailingZeros().scale() > 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Amount supports at most two decimal places");
         }
@@ -107,7 +174,7 @@ public class PaymentController {
                     "Razorpay test keys are not configured. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in your Windows user environment, then restart the launcher."
             );
         }
-        String method = req.method() == null ? "razorpay" : req.method().trim();
+        String method = requestedMethod == null ? "razorpay" : requestedMethod.trim();
         if (method.isEmpty() || method.length() > 30 || !method.matches("[A-Za-z0-9_-]+")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid payment method");
         }
@@ -126,13 +193,18 @@ public class PaymentController {
 
         Payment payment = new Payment();
         payment.setUserId(user.getId());
-        payment.setBookingId(req.bookingId());
-        payment.setAmount(req.amount());
+        payment.setBookingId(bookingId);
+        payment.setAmount(amount);
         payment.setCurrency("INR");
         payment.setMethod(method);
+        payment.setPurpose(purpose);
         payment.setStatus("pending");
         payment.setRazorpayOrderId(orderId);
-        payment = paymentRepo.save(payment);
+        if ("food_order".equals(purpose)) {
+            payment = foodOrderService.createPendingOrder(payment, foodItems);
+        } else {
+            payment = paymentRepo.save(payment);
+        }
 
         return Map.of(
                 "paymentId", payment.getId(),
@@ -166,7 +238,8 @@ public class PaymentController {
         }
 
         User user = (User) auth.getPrincipal();
-        Payment payment = paymentRepo.findById(req.paymentId())
+        Long paymentId = Objects.requireNonNull(req.paymentId());
+        Payment payment = paymentRepo.findById(paymentId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment not found"));
 
         if (!payment.getUserId().equals(user.getId()) && !"admin".equalsIgnoreCase(user.getRole())) {
@@ -181,7 +254,8 @@ public class PaymentController {
         if (payment.getBookingId() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Payment has no associated booking");
         }
-        Booking booking = bookingRepo.findById(payment.getBookingId())
+        Long bookingId = Objects.requireNonNull(payment.getBookingId());
+        Booking booking = bookingRepo.findById(bookingId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));
         if ("cancelled".equalsIgnoreCase(booking.getStatus())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Booking was cancelled");
@@ -199,7 +273,11 @@ public class PaymentController {
         payment.setRazorpaySignature(req.razorpaySignature());
         payment.setStatus("paid");
         payment.setUpdatedAt(LocalDateTime.now());
-        booking.setStatus("confirmed");
+        if ("food_order".equalsIgnoreCase(payment.getPurpose())) {
+            foodOrderService.markPaid(payment.getId());
+        } else {
+            booking.setStatus("confirmed");
+        }
         return paymentRepo.save(payment);
     }
 
