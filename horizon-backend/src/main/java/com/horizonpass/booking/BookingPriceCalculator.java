@@ -21,41 +21,41 @@ final class BookingPriceCalculator {
             Pattern.compile("\\b(concert|tour|tribute|live in concert|festival|stadium|arena)\\b", Pattern.CASE_INSENSITIVE);
 
     private static final Map<String, AddOnDefinition> ADD_ON_CATALOG = Map.ofEntries(
-            Map.entry("mov-1", new AddOnDefinition("Caramel Popcorn (Large Tub)", "Snacks", "Movies", "9")),
-            Map.entry("mov-2", new AddOnDefinition("Nachos & Salsa with Warm Cheese", "Snacks", "Movies", "8")),
-            Map.entry("mov-3", new AddOnDefinition("Iced Cold Coffee", "Beverages", "Movies", "6")),
-            Map.entry("mov-4", new AddOnDefinition("Chilled Soft Drinks (Large)", "Beverages", "Movies", "5")),
-            Map.entry("mov-5", new AddOnDefinition("Cinema Combo Meal (Popcorn + Drink + Nachos)", "Combos", "Movies", "16")),
-            Map.entry("mov-6", new AddOnDefinition("Artisan Dark Chocolate Bites", "Sweets", "Movies", "6")),
-            Map.entry("ply-1", new AddOnDefinition("Artisanal Cheese & Cracker Board", "Small Plates", "Plays", "14")),
-            Map.entry("ply-2", new AddOnDefinition("Sparkling Elderflower Spritz", "Beverages", "Plays", "7")),
-            Map.entry("ply-3", new AddOnDefinition("Belgian Dark Chocolate Tart", "Desserts", "Plays", "8")),
-            Map.entry("ply-4", new AddOnDefinition("Cold Coffee or Double Espresso", "Coffee & Tea", "Plays", "6")),
-            Map.entry("ply-5", new AddOnDefinition("Truffle Mushroom Brioche Sliders", "Small Plates", "Plays", "12")),
-            Map.entry("ply-6", new AddOnDefinition("Soft Drinks & Sparkling Water", "Beverages", "Plays", "5")),
-            Map.entry("con-1", new AddOnDefinition("Chilled Energy Drinks (2-Pack)", "Beverages", "Concerts", "9")),
-            Map.entry("con-2", new AddOnDefinition("Loaded Street Food Platter", "Hot Bites", "Concerts", "14")),
-            Map.entry("con-3", new AddOnDefinition("Water Bottle Pack (4 × 500ml)", "Hydration", "Concerts", "8")),
-            Map.entry("con-4", new AddOnDefinition("VIP Lounge Drink Token", "VIP Pass", "Concerts", "15")),
-            Map.entry("con-5", new AddOnDefinition("Crispy Peri-Peri Festival Fries", "Snacks", "Concerts", "8")),
-            Map.entry("con-6", new AddOnDefinition("Citrus Cooler & Electrolytes", "Beverages", "Concerts", "6")),
-            Map.entry("shw-1", new AddOnDefinition("Caramel Popcorn Tub", "Snacks", "Shows", "8")),
-            Map.entry("shw-2", new AddOnDefinition("Nachos & Salsa Platter", "Snacks", "Shows", "9")),
-            Map.entry("shw-3", new AddOnDefinition("Iced Cold Coffee", "Beverages", "Shows", "6")),
-            Map.entry("shw-4", new AddOnDefinition("Chilled Soft Drinks", "Beverages", "Shows", "5")),
-            Map.entry("shw-5", new AddOnDefinition("Showtime Combo Meal (Fries + Drink + Bites)", "Combos", "Shows", "15")),
-            Map.entry("shw-6", new AddOnDefinition("Citrus Berry Mocktail Pitcher", "Beverages", "Shows", "12")),
-            Map.entry("act-1", new AddOnDefinition("Artisan Sourdough Sandwich Box", "Light Meals", "Activities", "11")),
-            Map.entry("act-2", new AddOnDefinition("Roasted Nut & Trail Mix Pack", "Snacks", "Activities", "6")),
-            Map.entry("act-3", new AddOnDefinition("Fresh-Pressed Orange & Ginger Juice", "Beverages", "Activities", "6")),
-            Map.entry("act-4", new AddOnDefinition("Iced Cold Coffee", "Beverages", "Activities", "5")),
-            Map.entry("act-5", new AddOnDefinition("Water Bottle Pack (2 × 500ml)", "Hydration", "Activities", "5")),
-            Map.entry("res-1", new AddOnDefinition("Sunrise Breakfast Buffet", "Dining", "Resorts & Hotels", "24")),
-            Map.entry("res-2", new AddOnDefinition("Poolside Mocktails (Flight of 2)", "Beverages", "Resorts & Hotels", "16")),
-            Map.entry("res-3", new AddOnDefinition("Private Candlelight Dinner for Two", "Dining", "Resorts & Hotels", "68")),
-            Map.entry("res-4", new AddOnDefinition("Thermal Spa & Sauna Access", "Wellness", "Resorts & Hotels", "45")),
-            Map.entry("res-5", new AddOnDefinition("Chauffeur Airport Transfer", "Transport", "Resorts & Hotels", "35")),
-            Map.entry("res-6", new AddOnDefinition("Late Checkout (2:00 PM) & Turndown", "Concierge", "Resorts & Hotels", "30"))
+            Map.entry("mov-1", new AddOnDefinition("Caramel Popcorn (Large Tub)", "Snacks", "Movies", "180")),
+            Map.entry("mov-2", new AddOnDefinition("Nachos & Salsa with Warm Cheese", "Snacks", "Movies", "220")),
+            Map.entry("mov-3", new AddOnDefinition("Iced Cold Coffee", "Beverages", "Movies", "150")),
+            Map.entry("mov-4", new AddOnDefinition("Chilled Soft Drinks (Large)", "Beverages", "Movies", "100")),
+            Map.entry("mov-5", new AddOnDefinition("Cinema Combo Meal (Popcorn + Drink + Nachos)", "Combos", "Movies", "350")),
+            Map.entry("mov-6", new AddOnDefinition("Artisan Dark Chocolate Bites", "Sweets", "Movies", "120")),
+            Map.entry("ply-1", new AddOnDefinition("Artisanal Cheese & Cracker Board", "Small Plates", "Plays", "300")),
+            Map.entry("ply-2", new AddOnDefinition("Sparkling Elderflower Spritz", "Beverages", "Plays", "180")),
+            Map.entry("ply-3", new AddOnDefinition("Belgian Dark Chocolate Tart", "Desserts", "Plays", "180")),
+            Map.entry("ply-4", new AddOnDefinition("Cold Coffee or Double Espresso", "Coffee & Tea", "Plays", "150")),
+            Map.entry("ply-5", new AddOnDefinition("Truffle Mushroom Brioche Sliders", "Small Plates", "Plays", "280")),
+            Map.entry("ply-6", new AddOnDefinition("Soft Drinks & Sparkling Water", "Beverages", "Plays", "90")),
+            Map.entry("con-1", new AddOnDefinition("Chilled Energy Drinks (2-Pack)", "Beverages", "Concerts", "220")),
+            Map.entry("con-2", new AddOnDefinition("Loaded Street Food Platter", "Hot Bites", "Concerts", "320")),
+            Map.entry("con-3", new AddOnDefinition("Water Bottle Pack (4 × 500ml)", "Hydration", "Concerts", "100")),
+            Map.entry("con-4", new AddOnDefinition("VIP Lounge Drink Token", "VIP Pass", "Concerts", "250")),
+            Map.entry("con-5", new AddOnDefinition("Crispy Peri-Peri Festival Fries", "Snacks", "Concerts", "160")),
+            Map.entry("con-6", new AddOnDefinition("Citrus Cooler & Electrolytes", "Beverages", "Concerts", "140")),
+            Map.entry("shw-1", new AddOnDefinition("Caramel Popcorn Tub", "Snacks", "Shows", "160")),
+            Map.entry("shw-2", new AddOnDefinition("Nachos & Salsa Platter", "Snacks", "Shows", "200")),
+            Map.entry("shw-3", new AddOnDefinition("Iced Cold Coffee", "Beverages", "Shows", "140")),
+            Map.entry("shw-4", new AddOnDefinition("Chilled Soft Drinks", "Beverages", "Shows", "90")),
+            Map.entry("shw-5", new AddOnDefinition("Showtime Combo Meal (Fries + Drink + Bites)", "Combos", "Shows", "320")),
+            Map.entry("shw-6", new AddOnDefinition("Citrus Berry Mocktail Pitcher", "Beverages", "Shows", "350")),
+            Map.entry("act-1", new AddOnDefinition("Artisan Sourdough Sandwich Box", "Light Meals", "Activities", "220")),
+            Map.entry("act-2", new AddOnDefinition("Roasted Nut & Trail Mix Pack", "Snacks", "Activities", "90")),
+            Map.entry("act-3", new AddOnDefinition("Fresh-Pressed Orange & Ginger Juice", "Beverages", "Activities", "140")),
+            Map.entry("act-4", new AddOnDefinition("Iced Cold Coffee", "Beverages", "Activities", "140")),
+            Map.entry("act-5", new AddOnDefinition("Water Bottle Pack (2 × 500ml)", "Hydration", "Activities", "60")),
+            Map.entry("res-1", new AddOnDefinition("Sunrise Breakfast Buffet", "Dining", "Resorts & Hotels", "650")),
+            Map.entry("res-2", new AddOnDefinition("Poolside Mocktails (Flight of 2)", "Beverages", "Resorts & Hotels", "450")),
+            Map.entry("res-3", new AddOnDefinition("Private Candlelight Dinner for Two", "Dining", "Resorts & Hotels", "2500")),
+            Map.entry("res-4", new AddOnDefinition("Thermal Spa & Sauna Access", "Wellness", "Resorts & Hotels", "545")),
+            Map.entry("res-5", new AddOnDefinition("Chauffeur Airport Transfer", "Transport", "Resorts & Hotels", "535")),
+            Map.entry("res-6", new AddOnDefinition("Late Checkout (2:00 PM) & Turndown", "Concierge", "Resorts & Hotels", "530"))
     );
 
     private BookingPriceCalculator() {}
@@ -121,7 +121,17 @@ final class BookingPriceCalculator {
         return new CheckoutPrice(ticketSubtotal, addOnsSubtotal, discount, total, addOns);
     }
 
-    private static List<PricedAddOn> priceAddOns(
+    static BigDecimal calculateAddOnsTotal(
+            Event event,
+            List<BookingService.AddOnSelection> requestedAddOns
+    ) {
+        return priceAddOns(event, requestedAddOns).stream()
+                .map(addOn -> addOn.unitPrice().multiply(BigDecimal.valueOf(addOn.quantity())))
+                .reduce(BigDecimal.ZERO, (left, right) -> left.add(right))
+                .setScale(2, RoundingMode.HALF_UP);
+    }
+
+    static List<PricedAddOn> priceAddOns(
             Event event,
             List<BookingService.AddOnSelection> selections
     ) {

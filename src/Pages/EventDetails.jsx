@@ -1,4 +1,4 @@
-import { useParams, useNavigate, Link } from "react-router";
+import { useParams, useNavigate, useLocation, Link } from "react-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Heart,
@@ -56,6 +56,7 @@ const CATEGORY_ROUTE_MAP = {
 function EventDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const { state } = useEvents();
   const { user } = useAuth();
   const { state: bookingState, fetchTakenSeats } = useBookings();
@@ -66,9 +67,16 @@ function EventDetails() {
     () => state.events.find((e) => String(e.id) === id),
     [state.events, id],
   );
+  const pendingBooking =
+    location.state?.bookingData &&
+    String(location.state.bookingData.eventId) === String(id)
+      ? location.state.bookingData
+      : null;
 
-  const [quantity, setQuantity] = useState(1);
-  const [selectedSeats, setSelectedSeats] = useState([]);
+  const [quantity, setQuantity] = useState(() => pendingBooking?.quantity ?? 1);
+  const [selectedSeats, setSelectedSeats] = useState(
+    () => pendingBooking?.seats ?? [],
+  );
   const [reviewRating, setReviewRating] = useState(0);
   const [reviewComment, setReviewComment] = useState("");
   const [reviewNotice, setReviewNotice] = useState(null);
@@ -87,9 +95,11 @@ function EventDetails() {
   const tierOptions =
     event?.roomTypes ||
     seatingPlan.tierOptions || ["Standard", "Premium", "VIP"];
-  const [tier, setTier] = useState(tierOptions[0] || "");
+  const [tier, setTier] = useState(
+    () => pendingBooking?.tier || tierOptions[0] || "",
+  );
   const [selectedTime, setSelectedTime] = useState(
-    event?.showtimes?.[0] || event?.time || "",
+    () => pendingBooking?.time || event?.showtimes?.[0] || event?.time || "",
   );
 
   const activeTier = tierOptions.includes(tier) ? tier : tierOptions[0] || "";
@@ -383,6 +393,12 @@ function EventDetails() {
       isGroupBooking: effectiveQuantity > 3,
       ...(usesSeatMap ? { seats: [...selectedSeats] } : {}),
     };
+
+    if (!user) {
+      navigate("/login", { state: { bookingData } });
+      return;
+    }
+
     navigate("/checkout", { state: { bookingData } });
   };
 
@@ -1025,7 +1041,9 @@ function EventDetails() {
                   ? "Sold out"
                   : usesSeatMap && effectiveQuantity === 0
                     ? "Select seats to book"
-                    : `Book now · ₹${totalPrice.toFixed(2)}`}
+                    : user
+                      ? `Book now · ₹${totalPrice.toFixed(2)}`
+                      : `Log in to book · ₹${totalPrice.toFixed(2)}`}
               </button>
 
               {event.availableTickets < 10 && event.availableTickets > 0 && (

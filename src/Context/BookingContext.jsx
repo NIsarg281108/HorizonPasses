@@ -6,7 +6,7 @@ import {
   useEffect,
   useCallback,
 } from "react";
-import { bookingsApi } from "../Services/Api";
+import { bookingsApi, foodOrdersApi } from "../Services/Api";
 import { useAuth } from "./AuthContext";
 
 const BookingContext = createContext(null);
@@ -37,7 +37,6 @@ function reducer(state, action) {
         ),
       };
     case "ADD_FOOD_ORDER": {
-      // Food orders still local until you add a backend table for them
       const { bookingId, foodOrder } = action.payload;
       return {
         ...state,
@@ -120,10 +119,45 @@ export function BookingProvider({ children }) {
     }
     dispatch({ type: "SET_LOADING" });
     try {
-      const list = await bookingsApi.mine();
+      const [list, foodOrders] = await Promise.all([
+        bookingsApi.mine(),
+        foodOrdersApi.mine(),
+      ]);
+      const ordersByBookingId = new Map();
+      (foodOrders || []).forEach((order) => {
+        const key = String(order.bookingId);
+        const normalizedOrder = {
+          id: order.id,
+          paymentId: order.paymentId,
+          items: (order.items || []).map((item) => ({
+            id: item.itemId,
+            name: item.name,
+            category: item.category,
+            quantity: Number(item.quantity),
+            price: Number(item.unitPrice),
+          })),
+          total: Number(order.total),
+          orderDate: order.createdAt,
+          status: order.status,
+          paymentMethod: order.paymentMethod,
+        };
+        ordersByBookingId.set(key, [
+          ...(ordersByBookingId.get(key) || []),
+          normalizedOrder,
+        ]);
+      });
       dispatch({
         type: "SET_BOOKINGS",
-        payload: (list || []).map(normalizeBooking),
+        payload: (list || []).map((booking) => {
+          const normalized = normalizeBooking(booking);
+          return {
+            ...normalized,
+            foodOrders: [
+              ...(normalized.foodOrders || []),
+              ...(ordersByBookingId.get(String(booking.id)) || []),
+            ],
+          };
+        }),
       });
     } catch (err) {
       dispatch({ type: "SET_ERROR", payload: err.message });

@@ -4,6 +4,7 @@ import { useEvents } from "../../Context/EventContext";
 import { EDITORIAL_ASSETS } from "../../Data/eventImages";
 import { fetchMoviePosterByTitle } from "../../Services/moviePosterService";
 import EventCoverStudio from "./EventCoverStudio";
+import { getLocalDateInputValue } from "../../Utils/Helpers";
 
 function AddEvent() {
   const { dispatch } = useEvents();
@@ -82,6 +83,16 @@ function AddEvent() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const today = getLocalDateInputValue();
+    if (!formData.date || formData.date < today) {
+      setSubmitError(
+        formData.date
+          ? "Event date must be today or later."
+          : "Event date is required.",
+      );
+      return;
+    }
+
     let resolvedImageUrl = formData.imageUrl.trim();
     if (!resolvedImageUrl && formData.category === "Movies" && formData.title.trim()) {
       const fetched = await fetchMoviePosterByTitle(formData.title);
@@ -184,6 +195,7 @@ function AddEvent() {
                 className="form-control"
                 value={formData.date ?? ""}
                 onChange={handleChange}
+                min={getLocalDateInputValue()}
                 required
               />
             </div>

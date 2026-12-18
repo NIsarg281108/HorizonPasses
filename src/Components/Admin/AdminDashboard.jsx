@@ -31,13 +31,20 @@ import {
 import { downloadCsv } from "../../Utils/csv";
 import { getEventImages, handleImageError } from "../../Data/eventImages";
 
+function formatBookingDate(booking) {
+  const value = booking.bookingDate || booking.date || booking.createdAt;
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString();
+}
+
 function AdminDashboard() {
   const { state: eventState } = useEvents();
   const { state: rawBookingState } = useBookings();
   const { registeredUsers } = useAuth();
   const { reviews, getAverageRating } = useReviews();
   const { wishlist } = useWishlist();
-  const [timeRange, setTimeRange] = useState("7");
+  const [timeRange, setTimeRange] = useState("all");
   const [exportNotice, setExportNotice] = useState("");
 
   const periods = useMemo(
@@ -60,6 +67,10 @@ function AdminDashboard() {
     bookings: growth(scopedBookings.length, priorBookings.length),
     users: growth(userCounts.current, userCounts.previous),
   };
+  const changeClass = (value) =>
+    timeRange === "all" ? "neutral" : value >= 0 ? "positive" : "negative";
+  const changeLabel = (value) =>
+    timeRange === "all" ? "All time" : fmtChange(value);
 
   const exportRevenue = () => {
     setExportNotice("");
@@ -84,7 +95,7 @@ function AdminDashboard() {
 
   const totalEvents = eventState.events.length;
   const totalBookings = bookingState.bookings.length;
-  const totalUsers = 2 + registeredUsers.length;
+  const totalUsers = registeredUsers.length;
 
   const analytics = useMemo(() => {
     const totalRevenue = bookingState.bookings.reduce(
@@ -248,11 +259,9 @@ function AdminDashboard() {
             </div>
             <div className="metric-label">Revenue in range</div>
             <div
-              className={`metric-change hp-tabular ${
-                changes.revenue >= 0 ? "positive" : "negative"
-              }`}
+              className={`metric-change hp-tabular ${changeClass(changes.revenue)}`}
             >
-              {fmtChange(changes.revenue)}
+              {changeLabel(changes.revenue)}
             </div>
           </div>
         </div>
@@ -264,11 +273,9 @@ function AdminDashboard() {
             <div className="metric-value hp-tabular">{totalBookings}</div>
             <div className="metric-label">Bookings in range</div>
             <div
-              className={`metric-change hp-tabular ${
-                changes.bookings >= 0 ? "positive" : "negative"
-              }`}
+              className={`metric-change hp-tabular ${changeClass(changes.bookings)}`}
             >
-              {fmtChange(changes.bookings)}
+              {changeLabel(changes.bookings)}
             </div>
           </div>
         </div>
@@ -280,11 +287,9 @@ function AdminDashboard() {
             <div className="metric-value hp-tabular">{totalUsers}</div>
             <div className="metric-label">Total users</div>
             <div
-              className={`metric-change hp-tabular ${
-                changes.users >= 0 ? "positive" : "negative"
-              }`}
+              className={`metric-change hp-tabular ${changeClass(changes.users)}`}
             >
-              {fmtChange(changes.users)}
+              {changeLabel(changes.users)}
             </div>
           </div>
         </div>
@@ -338,7 +343,10 @@ function AdminDashboard() {
             <BarChart3 size={17} strokeWidth={1.8} aria-hidden="true" />
             <span>Revenue overview</span>
           </h3>
-          <RevenueChart />
+          <RevenueChart
+            bookings={scopedBookings}
+            events={eventState.events}
+          />
         </div>
         <div className="chart-card category-chart">
           <h3>Category performance</h3>
@@ -441,9 +449,7 @@ function AdminDashboard() {
                     </p>
                   </div>
                   <div className="activity-time hp-tabular">
-                    {new Date(
-                      booking.createdAt || booking.date,
-                    ).toLocaleDateString()}
+                    {formatBookingDate(booking)}
                   </div>
                 </div>
               );
@@ -486,7 +492,7 @@ function AdminDashboard() {
                         <td>{userId}</td>
                         <td>{event ? event.title : "Unknown"}</td>
                         <td>{event?.category || "N/A"}</td>
-                        <td>{booking.date}</td>
+                        <td>{formatBookingDate(booking)}</td>
                         <td>{booking.quantity}</td>
                         <td>₹{booking.totalPrice?.toFixed(2) || "0.00"}</td>
                         <td>

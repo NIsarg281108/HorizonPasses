@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate, Link } from "react-router";
+import { useLocation, useNavigate, Link } from "react-router";
 import { Eye, EyeOff } from "lucide-react";
 import { useAuth } from "../Context/AuthContext";
 import { useToast } from "../Context/ToastContext";
@@ -10,7 +10,9 @@ function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const { login } = useAuth();
   const { setError } = useToast();
+  const location = useLocation();
   const navigate = useNavigate();
+  const bookingData = location.state?.bookingData;
 
   // const handleSubmit = (e) => {
   //   e.preventDefault();
@@ -21,14 +23,21 @@ function Login() {
   //   }
   // };
   const handleSubmit = async (e) => {
-  e.preventDefault();
-  try {
-    await login(email, password);
-    navigate("/");
-  } catch (err) {
-    setError(err.message || "Login failed");
-  }
-};
+    e.preventDefault();
+    try {
+      await login(email, password);
+      if (bookingData?.eventId) {
+        navigate(`/event/${encodeURIComponent(bookingData.eventId)}`, {
+          replace: true,
+          state: { bookingData },
+        });
+      } else {
+        navigate("/");
+      }
+    } catch (err) {
+      setError(err.message || "Login failed");
+    }
+  };
 
   return (
     <div className="row justify-content-center hp-auth-wrap">
@@ -86,7 +95,13 @@ function Login() {
             Demo: user@horizon.com / user123 · admin@horizon.com / admin123
           </p>
           <p className="mt-3 mb-0 text-center text-muted">
-            New to Horizon Pass? <Link to="/register">Create account</Link>
+            New to Horizon Pass?{" "}
+            <Link
+              to="/register"
+              state={bookingData ? { bookingData } : undefined}
+            >
+              Create account
+            </Link>
           </p>
         </div>
       </div>

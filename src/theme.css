@@ -10922,7 +10922,8 @@ video {
   width: 100%;
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border-color);
-  position: relative;
+  position: sticky;
+  top: 72px;
   z-index: 1020;
 }
 
@@ -11018,6 +11019,10 @@ video {
 }
 
 @media (max-width: 767.98px) {
+  .hp-admin-subnav {
+    top: 64px;
+  }
+
   .hp-admin-subnav-brand {
     display: none;
   }
@@ -11026,6 +11031,80 @@ video {
     padding: 0.44rem 0.72rem;
     font-size: 0.82rem;
   }
+}
+
+.hp-admin-dashboard .charts-section,
+.hp-admin-dashboard .chart-card,
+.hp-admin-dashboard .hp-revenue-chart {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.hp-admin-dashboard .hp-revenue-category-chart {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
+  gap: 0.75rem;
+  align-items: end;
+  width: 100%;
+}
+
+.hp-admin-dashboard .hp-revenue-timeline {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(64px, 1fr);
+  gap: 0.65rem;
+  align-items: end;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding-bottom: 0.4rem;
+}
+
+.hp-admin-dashboard .hp-revenue-chart-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  min-width: 0;
+  text-align: center;
+}
+
+.hp-admin-dashboard .hp-revenue-bar-track {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: 120px;
+}
+
+.hp-admin-dashboard .hp-revenue-bar {
+  width: min(42px, 70%);
+  min-height: 8px;
+  border-radius: 6px 6px 0 0;
+}
+
+.hp-admin-dashboard .hp-revenue-bar.is-category {
+  background: var(--accent-primary);
+}
+
+.hp-admin-dashboard .hp-revenue-bar.is-date {
+  background: #198754;
+}
+
+.hp-admin-dashboard .hp-revenue-chart-label,
+.hp-admin-dashboard .hp-revenue-chart-value {
+  max-width: 100%;
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.hp-admin-dashboard .hp-revenue-event-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* ==========================================================================

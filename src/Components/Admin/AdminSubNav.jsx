@@ -26,7 +26,7 @@ function AdminSubNav() {
 
   if (!isAdminRoute) return null;
 
-  const totalUsers = 2 + (registeredUsers?.length || 0);
+  const totalUsers = registeredUsers?.length || 0;
 
   const tabs = [
     {

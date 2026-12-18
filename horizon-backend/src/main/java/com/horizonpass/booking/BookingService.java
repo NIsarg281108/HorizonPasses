@@ -48,6 +48,14 @@ public class BookingService {
     ) {}
 
     public record AddOnSelection(String id, Integer quantity) {}
+    public record PricedAddOn(
+            String id,
+            String name,
+            String category,
+            Integer quantity,
+            BigDecimal unitPrice
+    ) {}
+    public record AddOnPricing(List<PricedAddOn> items, BigDecimal total) {}
 
     @Transactional
     public Booking create(User user, CreateBookingRequest req) {
@@ -142,6 +150,27 @@ public class BookingService {
         eventRepo.save(event);
 
         return saved;
+    }
+
+    public BigDecimal calculateAddOnsTotal(Event event, List<AddOnSelection> addOns) {
+        return priceAddOns(event, addOns).total();
+    }
+
+    public AddOnPricing priceAddOns(Event event, List<AddOnSelection> addOns) {
+        List<PricedAddOn> pricedAddOns = BookingPriceCalculator.priceAddOns(event, addOns).stream()
+                .map(addOn -> new PricedAddOn(
+                        addOn.itemId(),
+                        addOn.name(),
+                        addOn.category(),
+                        addOn.quantity(),
+                        addOn.unitPrice()
+                ))
+                .toList();
+        BigDecimal total = pricedAddOns.stream()
+                .map(addOn -> addOn.unitPrice().multiply(BigDecimal.valueOf(addOn.quantity())))
+                .reduce(BigDecimal.ZERO, (left, right) -> left.add(right))
+                .setScale(2, java.math.RoundingMode.HALF_UP);
+        return new AddOnPricing(pricedAddOns, total);
     }
 
     @Transactional

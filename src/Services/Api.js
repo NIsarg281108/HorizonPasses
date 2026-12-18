@@ -133,6 +133,10 @@ export const authApi = {
   me: () => api("/auth/me"),
 };
 
+export const adminApi = {
+  users: () => api("/admin/users"),
+};
+
 // ---------- Events ----------
 export const eventsApi = {
   list: (category) => api(buildUrl("/events", category ? { category } : null)),
@@ -176,6 +180,12 @@ export const paymentApi = {
       body: JSON.stringify({ amount, bookingId, method }),
     }),
 
+  createFoodOrder: (bookingId, addOns) =>
+    api("/payment/food-order/create-order", {
+      method: "POST",
+      body: JSON.stringify({ bookingId, addOns }),
+    }),
+
   confirm: (payload) =>
     api("/payment/confirm", {
       method: "POST",
@@ -183,6 +193,10 @@ export const paymentApi = {
     }),
 
   mine: () => api("/payment/my"),
+};
+
+export const foodOrdersApi = {
+  mine: () => api("/food-orders/my"),
 };
 
 // ---------- TMDB helpers ----------
